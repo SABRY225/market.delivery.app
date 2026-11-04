@@ -13,11 +13,10 @@ class LoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Get.put(LoginController());
-
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC), 
       body: GetBuilder<LoginController>(
+        init: LoginController(),
         builder: (controller) => SafeArea(
           child: Center(
             child: SingleChildScrollView(

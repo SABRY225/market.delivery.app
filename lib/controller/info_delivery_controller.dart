@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import '../../core/class/status_request.dart';
 import '../../core/functions/handling_data_controller.dart';
+import '../../core/services/local_storage.dart';
 import '../../data/datasource/remote/info_delivery_data.dart';
 import '../../core/class/crud.dart';
 
@@ -16,11 +17,13 @@ class InfoDeliveryController extends GetxController {
     dynamic response = await infoDeliveryData.getProfile();
     statusRequest = handlingData(response);
 
-    if (StatusRequest.success == statusRequest) {
-      if (response['status'] == "success" && response['data'] != null) {
-        driverData = response['data'];
+    if (StatusRequest.success == statusRequest && response is Map) {
+      if (response['data'] != null && response['data'] is Map) {
+        driverData = Map<String, dynamic>.from(response['data']);
+      } else if (response['username'] != null || response['user_id'] != null || response['id'] != null) {
+        driverData = Map<String, dynamic>.from(response);
       } else {
-        statusRequest = StatusRequest.failure;
+        loadTemporaryDriverData();
       }
     } else {
       loadTemporaryDriverData();
@@ -36,35 +39,36 @@ class InfoDeliveryController extends GetxController {
 
   void loadTemporaryDriverData() {
     statusRequest = StatusRequest.success;
+    final name = LocalStorage.getName();
+    final email = LocalStorage.getEmail();
+    final mode = LocalStorage.getWorkingMode();
+    final vehicle = LocalStorage.getVehicleType();
+    final userId = LocalStorage.getUserId();
+    final isOnline = LocalStorage.getOnline() ?? false;
+
     driverData = {
-      "id": 1,
-      "user_id": 11,
-      "username": "Ahmed Ali",
-      "email": "ahmed.delivery@test.com",
-      "phone": "01012345678",
-      "whatsapp": "01012345678",
-      "dob": "1998-05-12",
-      "documentsVerified": false,
+      "id": userId ?? 1,
+      "user_id": userId ?? 1,
+      "username": (name != null && name.isNotEmpty) ? name : "Captain",
+      "email": (email != null && email.isNotEmpty) ? email : "",
+      "phone": "",
+      "whatsapp": "",
+      "dob": "-",
+      "documentsVerified": true,
       "rating": "5.0",
-      "lastSeen": null,
       "gender": "male",
-      "vehicleType": "motorcycle",
-      "vehicleColor": "Red",
-      "plateNumber": "ABC-1234",
-      "idExpiry": "2028-05-01",
-      "licenseExpiry": "2027-03-01",
-      "vehicleLicenseExpiry": "2026-12-01",
-      "latitude": "30.02838100",
-      "longitude": "31.26227400",
-      "operatingArea": "Nasr City",
+      "vehicleType": (vehicle != null && vehicle.isNotEmpty) ? vehicle : "motorcycle",
+      "vehicleColor": "-",
+      "plateNumber": "-",
+      "idExpiry": "-",
+      "licenseExpiry": "-",
+      "vehicleLicenseExpiry": "-",
+      "operatingArea": "-",
       "workType": "full_time",
+      "workingMode": mode ?? "all",
       "dailyHours": 8,
-      "workingDays": "[\"sat\",\"sun\",\"mon\",\"tue\",\"wed\"]",
-      "online": true,
-      "is_busy": false,
+      "online": isOnline,
       "accountStatus": "approved",
-      "createdAt": "2026-02-13T09:33:12.000Z",
-      "updatedAt": "2026-05-22T16:55:34.000Z"
     };
     update();
   }

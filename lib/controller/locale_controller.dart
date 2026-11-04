@@ -57,7 +57,12 @@ class LocaleController extends GetxController {
     }
 
     if (token != null && token.isNotEmpty) {
-      return AppRoutes.home;
+      bool isFaceVerified = prefs.getBool('face_verified') ?? false;
+      if (isFaceVerified) {
+        return AppRoutes.home;
+      } else {
+        return AppRoutes.idscan;
+      }
     } else {
       return AppRoutes.login;
     }

@@ -5,8 +5,9 @@ import '../../../core/services/local_storage.dart';
 class OrderData {
   Crud crud;
   OrderData(this.crud);
-  var userId = LocalStorage.getUserId();
+
   Future<Object> getData() async {
+    final userId = LocalStorage.getUserId();
     var response = await crud.getData(
       "${AppLink.getOrders}/$userId/myorders",
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:delivery/routes.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'order_cancel_sheet.dart';
 
@@ -7,17 +8,18 @@ class OrderDetailsScreen extends StatelessWidget {
   const OrderDetailsScreen({super.key});
 
   static Color get primaryColor => const Color(0xFF002AFF);
-  static Color get primaryLight => Get.isDarkMode ? const Color(0xFF2D1610) : const Color(0xFFFFF0ED);
-  static Color get textColor => Get.isDarkMode ? Colors.white : const Color(0xFF0F172A);
-  static Color get subtitleColor => Get.isDarkMode ? Colors.white70 : const Color(0xFF64748B);
+  static Color get primaryLight =>
+      Get.isDarkMode ? const Color(0xFF2D1610) : const Color(0xFFFFF0ED);
+  static Color get textColor =>
+      Get.isDarkMode ? Colors.white : const Color(0xFF0F172A);
+  static Color get subtitleColor =>
+      Get.isDarkMode ? Colors.white70 : const Color(0xFF64748B);
   static Color get backgroundColor => Get.theme.scaffoldBackgroundColor;
-  static Color get cardColor => Get.isDarkMode ? const Color(0xFF1E293B) : Colors.white;
+  static Color get cardColor =>
+      Get.isDarkMode ? const Color(0xFF1E293B) : Colors.white;
 
   Future<void> _makePhoneCall(String phoneNumber) async {
-    final Uri launchUri = Uri(
-      scheme: 'tel',
-      path: phoneNumber,
-    );
+    final Uri launchUri = Uri(scheme: 'tel', path: phoneNumber);
     if (await canLaunchUrl(launchUri)) {
       await launchUrl(launchUri);
     } else {
@@ -33,7 +35,12 @@ class OrderDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Map order = Get.arguments as Map;
+    final arguments = Get.arguments;
+    final Map order = arguments is Map
+        ? Map.from(
+            arguments["orderData"] is Map ? arguments["orderData"] : arguments,
+          )
+        : {};
     final List items = order["items"] is List ? order["items"] : [];
     final String? phone = order["phone"]?.toString();
 
@@ -104,10 +111,7 @@ class OrderDetailsScreen extends StatelessWidget {
             title: "Payment Summary".tr,
             child: Column(
               children: [
-                _summaryRow(
-                  "Payment Method".tr,
-                  "${order["payment"] ?? '-'}",
-                ),
+                _summaryRow("Payment Method".tr, "${order["payment"] ?? '-'}"),
                 _summaryRow(
                   "Delivery Fee".tr,
                   "${order["deliveryFee"] ?? 0} ${"egp".tr}",
@@ -125,7 +129,7 @@ class OrderDetailsScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 100), 
+          const SizedBox(height: 100),
         ],
       ),
 
@@ -135,50 +139,93 @@ class OrderDetailsScreen extends StatelessWidget {
           color: cardColor,
           boxShadow: [
             BoxShadow(
-              color: Get.isDarkMode ? Colors.transparent : Colors.black.withOpacity(0.06),
+              color: Get.isDarkMode
+                  ? Colors.transparent
+                  : Colors.black.withOpacity(0.06),
               blurRadius: 16,
               offset: const Offset(0, -4),
             ),
           ],
         ),
         child: SafeArea(
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _openCancelSheet(context, order),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: const BorderSide(color: Colors.redAccent, width: 1.5),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              if (_canChat(order))
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Get.toNamed(
+                      AppRoutes.chat,
+                      arguments: {
+                        "type": "order",
+                        "id": order["id"].toString(),
+                        "title": "${"Chat with customer".tr} #${order["id"]}",
+                      },
+                    ),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded),
+                    label: Text("Chat with customer".tr),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primaryColor,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: BorderSide(
+                        color: primaryColor.withValues(alpha: 0.4),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
-                  child: Text(
-                    "Cancel Order".tr,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () => _confirmDelivery(context, order),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              if (_canChat(order)) const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _openCancelSheet(context, order),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        side: const BorderSide(
+                          color: Colors.redAccent,
+                          width: 1.5,
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        "Cancel Order".tr,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
                     ),
                   ),
-                  child: Text(
-                    "Deliver Order".tr,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => _confirmDelivery(context, order),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primaryColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        "Deliver Order".tr,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -186,6 +233,13 @@ class OrderDetailsScreen extends StatelessWidget {
       ),
     );
   }
+
+  bool _canChat(Map order) => const {
+    "shipped",
+    "delivered",
+    "completed",
+    "success",
+  }.contains(order["status"]?.toString().toLowerCase());
 
   Widget _buildCustomerCard(Map order, String? phone) {
     return Container(
@@ -196,7 +250,9 @@ class OrderDetailsScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Get.isDarkMode ? Colors.transparent : Colors.black.withOpacity(0.03),
+            color: Get.isDarkMode
+                ? Colors.transparent
+                : Colors.black.withOpacity(0.03),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -247,11 +303,7 @@ class OrderDetailsScreen extends StatelessWidget {
                   color: const Color(0xFF10B981).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  Icons.phone,
-                  color: Color(0xFF10B981),
-                  size: 22,
-                ),
+                child: Icon(Icons.phone, color: Color(0xFF10B981), size: 22),
               ),
             ),
         ],
@@ -278,15 +330,16 @@ class OrderDetailsScreen extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.storefront_outlined, size: 14, color: subtitleColor),
+                  Icon(
+                    Icons.storefront_outlined,
+                    size: 14,
+                    color: subtitleColor,
+                  ),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       "${item["vendorName"] ?? ''} • ${item["vendorArea"] ?? ''}",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: subtitleColor,
-                      ),
+                      style: TextStyle(fontSize: 12, color: subtitleColor),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -313,9 +366,7 @@ class OrderDetailsScreen extends StatelessWidget {
       AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text("Confirm Delivery".tr),
-        content: Text(
-          "Are you sure you delivered order #${order["id"]}?".tr,
-        ),
+        content: Text("Are you sure you delivered order #${order["id"]}?".tr),
         actions: [
           TextButton(
             onPressed: () => Get.back(),
@@ -324,15 +375,20 @@ class OrderDetailsScreen extends StatelessWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () {
-              Get.back(); 
-              Get.back(); 
+              Get.back();
+              Get.back();
             },
             child: Text(
               "Confirm".tr,
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -357,7 +413,9 @@ class OrderDetailsScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Get.isDarkMode ? Colors.transparent : Colors.black.withOpacity(0.03),
+            color: Get.isDarkMode
+                ? Colors.transparent
+                : Colors.black.withOpacity(0.03),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -386,10 +444,7 @@ class OrderDetailsScreen extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: subtitleColor),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(color: subtitleColor, fontSize: 13),
-        ),
+        Text(label, style: TextStyle(color: subtitleColor, fontSize: 13)),
         const Spacer(),
         Text(
           value,
@@ -409,7 +464,14 @@ class OrderDetailsScreen extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(color: isBold ? textColor : subtitleColor, fontSize: isBold ? 14 : 13, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+          Text(
+            label,
+            style: TextStyle(
+              color: isBold ? textColor : subtitleColor,
+              fontSize: isBold ? 14 : 13,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
           Text(
             value,
             style: TextStyle(

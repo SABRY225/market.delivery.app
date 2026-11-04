@@ -12,6 +12,10 @@ class DeliveryWalletScreen extends StatelessWidget {
             ? Get.find<DeliveryWalletController>()
             : Get.put(DeliveryWalletController());
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.fetchWalletData();
+    });
+
     final isDark = Get.isDarkMode;
     final bgColor = Get.theme.scaffoldBackgroundColor;
     final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;

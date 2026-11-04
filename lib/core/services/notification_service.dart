@@ -1,4 +1,5 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'local_storage.dart';
 
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
@@ -22,6 +23,9 @@ class NotificationService {
   }
 
   static Future<void> showNotification({required String title, required String body}) async {
+    if (!LocalStorage.getNotifications()) {
+      return;
+    }
     const AndroidNotificationDetails androidPlatformChannelSpecifics =
       AndroidNotificationDetails(
       'orders_channel_id', 

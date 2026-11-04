@@ -32,31 +32,48 @@ class OpportunitiesScreen extends StatelessWidget {
       body: GetBuilder<OpportunitiesController>(
         builder: (controller) {
           if (controller.statusRequest == StatusRequest.loading) {
-            return Center(child: CircularProgressIndicator(color: Color(0xFF002AFF)));
+            return const Center(
+              child: CircularProgressIndicator(color: Color(0xFF002AFF)),
+            );
           } else if (controller.statusRequest == StatusRequest.failure || controller.data.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+            return RefreshIndicator(
+              onRefresh: () => controller.getData(),
+              color: const Color(0xFF002AFF),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: [
-                  Icon(Icons.emoji_events_outlined, size: 80, color: Colors.grey.withOpacity(0.3)),
-                  const SizedBox(height: 16),
-                  Text(
-                    "no_challenges_available".tr,
-                    style: TextStyle(fontSize: 18, color: Colors.grey, fontWeight: FontWeight.bold),
+                  SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.emoji_events_outlined, size: 80, color: Colors.grey.withValues(alpha: 0.3)),
+                        const SizedBox(height: 16),
+                        Text(
+                          "no_challenges_available".tr,
+                          style: const TextStyle(fontSize: 18, color: Colors.grey, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        Text("stay_tuned_for_challenges".tr, style: const TextStyle(color: Colors.grey)),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Text("stay_tuned_for_challenges".tr, style: TextStyle(color: Colors.grey)),
                 ],
               ),
             );
           } else {
-            return ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-              itemCount: controller.data.length,
-              itemBuilder: (context, index) {
-                var opp = controller.data[index];
-                return _buildChallengeCard(context, opp, controller);
-              },
+            return RefreshIndicator(
+              onRefresh: () => controller.getData(),
+              color: const Color(0xFF002AFF),
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                itemCount: controller.data.length,
+                itemBuilder: (context, index) {
+                  var opp = controller.data[index];
+                  return _buildChallengeCard(context, opp, controller);
+                },
+              ),
             );
           }
         },
@@ -79,7 +96,7 @@ class OpportunitiesScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: isDark ? Colors.transparent : Colors.black.withOpacity(0.04),
+            color: isDark ? Colors.transparent : Colors.black.withValues(alpha: 0.04),
             blurRadius: 15,
             offset: const Offset(0, 8),
           ),
@@ -187,7 +204,7 @@ class OpportunitiesScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         decoration: BoxDecoration(
-                          color: Colors.green.withOpacity(0.1),
+                          color: Colors.green.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Column(

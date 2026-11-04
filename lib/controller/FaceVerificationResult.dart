@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:delivery/core/services/local_storage.dart';
 import '../../../core/class/status_request.dart';
+import '../core/functions/custom_snackbar.dart';
 
 class FaceVerificationController extends GetxController {
   StatusRequest statusRequest = StatusRequest.none;
@@ -39,13 +40,13 @@ class FaceVerificationController extends GetxController {
       isCameraInitialized = true;
       update();
     } catch (e) {
-      Get.snackbar('Error', 'Camera initialization error: $e');
+      CustomSnackBar.error('Error'.tr, 'Camera initialization error: $e');
     }
   }
 
   Future<void> processVerification() async {
     if (cameraController == null || !cameraController!.value.isInitialized) {
-      Get.snackbar('Alert', 'Camera not ready yet');
+      CustomSnackBar.warning('Alert'.tr, 'Camera not ready yet'.tr);
       return;
     }
 
@@ -71,21 +72,29 @@ class FaceVerificationController extends GetxController {
         statusRequest = StatusRequest.success;
         final data = jsonDecode(response.body);
         final bool isSuccess = data['success'] ?? false;
-        final String message = data['message'] ?? 'Verified successfully';
+        final String message = data['message'] ?? 'Verified successfully'.tr;
 
-        showResultDialog(
-          title: isSuccess ? 'Verification successful ✅' : 'Verification failed ❌',
-          content: message,
-          isSuccess: isSuccess,
-        );
-         Get.offNamed(AppRoutes.home);
+        if (isSuccess) {
+          await LocalStorage.setFaceVerified(true);
+          Get.offAllNamed(AppRoutes.home);
+          CustomSnackBar.success(
+            'success_title'.tr,
+            message,
+          );
+        } else {
+          showResultDialog(
+            title: 'Verification failed ❌'.tr,
+            content: message,
+            isSuccess: false,
+          );
+        }
       } else {
         statusRequest = StatusRequest.serverfailure;
         final errorData = jsonDecode(response.body);
-        final String errorMessage = errorData['message'] ?? 'Could not process order';
+        final String errorMessage = errorData['message'] ?? 'Could not process order'.tr;
 
         showResultDialog(
-          title: 'Face not recognized',
+          title: 'Face not recognized'.tr,
           content: errorMessage,
           isSuccess: false,
         );
@@ -93,8 +102,8 @@ class FaceVerificationController extends GetxController {
     } catch (e) {
       statusRequest = StatusRequest.offlinefailure;
       showResultDialog(
-        title: 'Connection error',
-        content: 'Check server connection and retry.',
+        title: 'Connection error'.tr,
+        content: 'Check server connection and retry.'.tr,
         isSuccess: false,
       );
     } finally {
@@ -114,10 +123,7 @@ class FaceVerificationController extends GetxController {
       barrierDismissible: false,
       confirm: TextButton(
         onPressed: () {
-          Get.back(); 
-          if (isSuccess) {
-            Get.until((route) => route.isFirst); 
-          }
+          Get.back();
         },
         child: const Text('OK'),
       ),

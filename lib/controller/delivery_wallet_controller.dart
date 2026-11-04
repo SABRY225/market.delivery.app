@@ -41,21 +41,51 @@ class DeliveryWalletController extends GetxController {
 
     try {
       final userId = LocalStorage.getUserId();
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
+      final token = LocalStorage.getToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
       final response = await http
           .get(
             Uri.parse('${AppLink.walletInfo}/$userId/wallet-info'),
+            headers: headers,
           )
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = json.decode(response.body);
 
-        _receivedCustody =
-            (data['receivedCustody'] as num?)?.toDouble() ?? 0.0;
+        if (data['receivedCustody'] != null) {
+          _receivedCustody = (data['receivedCustody'] as num).toDouble();
+        } else if (data['data'] != null && data['data']['receivedCustody'] != null) {
+          _receivedCustody = (data['data']['receivedCustody'] as num).toDouble();
+        } else if (data['total_amount'] != null) {
+          _receivedCustody = (data['total_amount'] as num).toDouble();
+        } else if (data['data'] != null && data['data']['total_amount'] != null) {
+          _receivedCustody = (data['data']['total_amount'] as num).toDouble();
+        } else {
+          _receivedCustody = 0.0;
+        }
 
-        if (data['ordersLog'] != null && data['ordersLog'] is List) {
-          _ordersLog = (data['ordersLog'] as List)
-              .map((item) => OrderWeeletModel.fromJson(item))
+        List? rawOrders;
+        if (data['ordersLog'] is List) {
+          rawOrders = data['ordersLog'];
+        } else if (data['data'] != null && data['data']['ordersLog'] is List) {
+          rawOrders = data['data']['ordersLog'];
+        } else if (data['data'] != null && data['data']['orders'] is List) {
+          rawOrders = data['data']['orders'];
+        } else if (data['orders'] is List) {
+          rawOrders = data['orders'];
+        }
+
+        if (rawOrders != null && rawOrders.isNotEmpty) {
+          _ordersLog = rawOrders
+              .map((item) => OrderWeeletModel.fromJson(Map<String, dynamic>.from(item)))
               .toList();
         } else {
           _ordersLog = [];
@@ -64,7 +94,7 @@ class DeliveryWalletController extends GetxController {
         _errorMessage = 'Server data fetch failed: ${response.statusCode}';
       }
     } catch (e) {
-      _errorMessage = 'Network error, temp data added.';
+      _errorMessage = 'Network error: $e';
     } finally {
       _isLoading = false;
       update();

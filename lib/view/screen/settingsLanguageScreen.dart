@@ -37,7 +37,7 @@ class SettingsLanguageScreen extends StatelessWidget {
             ),
             const SizedBox(height: 25),
             _buildLanguageCard(
-              title: "Arabic",
+              title: "العربية",
               subtitle: "Arabic",
               flag: "🇪🇬",
               isSelected: Get.locale?.languageCode == 'ar',
@@ -46,7 +46,7 @@ class SettingsLanguageScreen extends StatelessWidget {
             const SizedBox(height: 15),
             _buildLanguageCard(
               title: "English",
-              subtitle: "English",
+              subtitle: "الإنجليزية",
               flag: "🇺🇸",
               isSelected: Get.locale?.languageCode == 'en',
               onTap: () => controller.changeLang("en"),

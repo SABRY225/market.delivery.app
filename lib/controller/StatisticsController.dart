@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../core/class/status_request.dart';
 import '../../core/functions/handling_data_controller.dart';
 import '../../core/class/crud.dart';
+import '../../core/functions/custom_snackbar.dart';
 
 class StatisticsController extends GetxController {
   StatisticsData statisticsData = StatisticsData(Crud());
@@ -20,15 +21,28 @@ class StatisticsController extends GetxController {
     statusRequest = handlingData(response);
 
     if (StatusRequest.success == statusRequest) {
-      if (response['data'] != null) {
-        totalCommission = response['totalCommission']?.toString() ?? "0";
-        orderCount = response['orderCount']?.toString() ?? "0";
-        ordersLog = response['data'];
+      if (response is Map) {
+        if (response['data'] is List) {
+          ordersLog = response['data'];
+        } else if (response['ordersLog'] is List) {
+          ordersLog = response['ordersLog'];
+        } else if (response['orders'] is List) {
+          ordersLog = response['orders'];
+        } else {
+          ordersLog = [];
+        }
+
+        totalCommission = (response['totalCommission'] ?? response['total_amount'] ?? response['total'] ?? "0").toString();
+        orderCount = (response['orderCount'] ?? response['total_orders_count'] ?? ordersLog.length).toString();
+      } else if (response is List) {
+        ordersLog = response;
+        orderCount = ordersLog.length.toString();
+        totalCommission = "0";
       } else {
         statusRequest = StatusRequest.failure;
       }
     } else {
-      Get.snackbar("Error".tr, "Failed to retrieve updated data".tr);
+      CustomSnackBar.error("alert".tr, "Failed to retrieve updated data".tr);
     }
     update();
   }

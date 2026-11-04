@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../core/services/auth_service.dart';
 import '../../core/services/local_storage.dart';
 import '../../routes.dart';
 
@@ -101,8 +102,7 @@ class ProfileScreen extends StatelessWidget {
                       title: "logout".tr,
                       customIconColor: const Color.fromARGB(255, 241, 234, 234),
                       onTap: () async {
-                        LocalStorage.clear();
-                        Get.offAllNamed(AppRoutes.login);
+                        await AuthService.logout();
                       },
                     ),
                   ],

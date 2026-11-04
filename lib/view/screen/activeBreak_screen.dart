@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:timer_count_down/timer_count_down.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:delivery/core/services/local_storage.dart';
+import 'package:delivery/data/datasource/remote/linkapi.dart';
 
 class ActiveBreakScreen extends StatelessWidget {
   final int durationInMinutes;
@@ -139,8 +142,7 @@ class ActiveBreakScreen extends StatelessWidget {
                   );
                 },
                 onFinished: () {
-                  _showFinishSnackBar(context);
-                  Navigator.of(context).pop();
+                  _endBreak(context);
                 },
               ),
 
@@ -148,8 +150,7 @@ class ActiveBreakScreen extends StatelessWidget {
 
               OutlinedButton.icon(
                 onPressed: () {
-                  _showFinishSnackBar(context);
-                  Navigator.of(context).pop();
+                  _endBreak(context);
                 },
                 icon: Icon(Icons.flash_on_rounded, size: 20, color: accentColor),
                 label: Text(
@@ -174,6 +175,30 @@ class ActiveBreakScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _endBreak(BuildContext context) async {
+    final userId = LocalStorage.getUserId();
+    final url = Uri.parse('${AppLink.deliveryStatus}/$userId/representative/end-break');
+
+    try {
+      final token = LocalStorage.getToken();
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+      };
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+      await http.post(url, headers: headers);
+      await LocalStorage.setOnline(true);
+    } catch (e) {
+      print('Error ending break on server: $e');
+    }
+
+    if (context.mounted) {
+      _showFinishSnackBar(context);
+      Navigator.of(context).pop();
+    }
   }
 
   void _showFinishSnackBar(BuildContext context) {

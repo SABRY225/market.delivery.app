@@ -6,7 +6,6 @@ class LoginData {
   LoginData(this.crud);
 
   Future<Object> postData(String phone, String password, String? fcmToken) async {
-    print(AppLink.login);
     var response = await crud.postData(AppLink.login, {
       "phone": phone,
       "password": password,
@@ -15,7 +14,7 @@ class LoginData {
     return response.fold((l) => l, (r) => r);
   }
 
-  Future<Object> patchData(int deliveryId, String fcmToken) async {
+  Future<Object> patchData(int deliveryId, String? fcmToken) async {
     var response = await crud.patchData(AppLink.updateFcmToken, {
       "deliveryId": deliveryId,
       "fcmToken": fcmToken,

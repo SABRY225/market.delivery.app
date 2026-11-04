@@ -55,31 +55,51 @@ class StatisticsScreen extends StatelessWidget {
               ),
             );
           } else {
-            return ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.all(20.0),
-              children: [
-                _buildEarningsOverviewCard(controller),
-                const SizedBox(height: 25),
-                Text(
-                  "Record your latest orders".tr,
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+            return RefreshIndicator(
+              onRefresh: () => controller.getStatisticsData(),
+              color: primaryColor,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                padding: const EdgeInsets.all(20.0),
+                children: [
+                  _buildEarningsOverviewCard(controller),
+                  const SizedBox(height: 25),
+                  Text(
+                    "Record your latest orders".tr,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 15),
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: controller.ordersLog.length,
-                  itemBuilder: (context, index) {
-                    final order = controller.ordersLog[index];
-                    return _buildOrderHistoryCard(order);
-                  },
-                ),
-              ],
+                  const SizedBox(height: 15),
+                  if (controller.ordersLog.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(30),
+                      alignment: Alignment.center,
+                      child: Column(
+                        children: [
+                          Icon(Icons.inventory_2_outlined, size: 48, color: iconColor),
+                          const SizedBox(height: 12),
+                          Text(
+                            "لا توجد طلبات مكتملة حالياً",
+                            style: TextStyle(color: iconColor, fontSize: 14),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: controller.ordersLog.length,
+                      itemBuilder: (context, index) {
+                        final order = controller.ordersLog[index];
+                        return _buildOrderHistoryCard(order);
+                      },
+                    ),
+                ],
+              ),
             );
           }
         },
@@ -173,7 +193,9 @@ class StatisticsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderHistoryCard(Map<String, dynamic> order) {
+  Widget _buildOrderHistoryCard(dynamic rawOrder) {
+    final Map<String, dynamic> order =
+        rawOrder is Map ? Map<String, dynamic>.from(rawOrder) : {};
     bool isTrip = order['type'] == 'trip';
 
     return Container(
@@ -204,7 +226,7 @@ class StatisticsScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    isTrip ? "Smart transport ride: ${order['id']}" : "${"order number:".tr} ${order['id']}",
+                    isTrip ? "Smart transport ride: ${order['id'] ?? ''}" : "${"order number:".tr} ${order['id'] ?? ''}",
                     style: TextStyle(
                       color: textColor,
                       fontWeight: FontWeight.bold,
@@ -214,7 +236,7 @@ class StatisticsScreen extends StatelessWidget {
                 ],
               ),
               Text(
-                "${order['commission']} + ${"commission".tr}",
+                "${order['commission'] ?? '0'} + ${"commission".tr}",
                 style: TextStyle(
                   color: primaryColor,
                   fontWeight: FontWeight.bold,
@@ -224,7 +246,7 @@ class StatisticsScreen extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: Divider(color: Color(0xFFF1F5F9), thickness: 1),
           ),
           Row(
@@ -235,13 +257,13 @@ class StatisticsScreen extends StatelessWidget {
                   Icon(Icons.person_outline, color: iconColor, size: 16),
                   const SizedBox(width: 6),
                   Text(
-                    isTrip ? "Passenger: ${order['customer']}" : "${"The client:".tr} ${order['customer']}",
+                    isTrip ? "Passenger: ${order['customer'] ?? ''}" : "${"The client:".tr} ${order['customer'] ?? ''}",
                     style: TextStyle(color: iconColor, fontSize: 13),
                   ),
                 ],
               ),
               Text(
-                "${"total:".tr} ${double.parse(order['total']?.toString() ?? '0').toStringAsFixed(2)} egp",
+                "${"total:".tr} ${double.tryParse(order['total']?.toString() ?? '0')?.toStringAsFixed(2) ?? '0.00'} egp",
                 style: TextStyle(
                   color: textColor,
                   fontSize: 13,

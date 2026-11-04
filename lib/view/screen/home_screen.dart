@@ -2,12 +2,14 @@ import 'package:delivery/controller/home_controller.dart';
 import 'package:delivery/controller/settings_controller.dart';
 import 'package:delivery/core/class/crud.dart';
 import 'package:delivery/core/class/status_request.dart';
+import 'package:delivery/core/services/auth_service.dart';
 import 'package:delivery/core/services/local_storage.dart';
 import 'package:delivery/routes.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/functions/custom_snackbar.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -282,8 +284,7 @@ class HomeScreen extends StatelessWidget {
                     Icons.logout_rounded,
                     "logout".tr,
                     () async {
-                      LocalStorage.clear();
-                      Get.offAllNamed(AppRoutes.login);
+                      await AuthService.logout();
                     },
                     isLogout: true,
                   ),
@@ -473,39 +474,47 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildOrdersTripsTabSelector(HomeController controller) {
+    final mode =
+        (controller.driverData["working_mode"] ?? "all").toString().toLowerCase();
+    final bool showOrders = mode == "all" || mode == "delivery";
+    final bool showRides = mode == "all" || mode == "ride";
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          Expanded(
-            child: _buildSheetTabButton(
-              icon: Icons.moped_rounded,
-              label: "orders".tr,
-              count: controller.ordersList.length,
-              isActive: controller.selectedTab == 0,
-              onTap: () => controller.switchTab(0),
+          if (showOrders)
+            Expanded(
+              child: _buildSheetTabButton(
+                icon: Icons.moped_rounded,
+                label: "orders".tr,
+                count: controller.ordersList.length,
+                isActive: controller.selectedTab == 0,
+                onTap: () => controller.switchTab(0),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _buildSheetTabButton(
-              icon: Icons.local_taxi_rounded,
-              label: "my_trips".tr,
-              count: controller.myTripsList.length,
-              isActive: controller.selectedTab == 1,
-              onTap: () => controller.switchTab(1),
+          if (showOrders && showRides) const SizedBox(width: 8),
+          if (showRides) ...[
+            Expanded(
+              child: _buildSheetTabButton(
+                icon: Icons.local_taxi_rounded,
+                label: "my_trips".tr,
+                count: controller.myTripsList.length,
+                isActive: controller.selectedTab == 1,
+                onTap: () => controller.switchTab(1),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _buildSheetTabButton(
-              icon: Icons.travel_explore_rounded,
-              label: "nearby_trips".tr,
-              count: controller.nearbyTripsList.length,
-              isActive: controller.selectedTab == 2,
-              onTap: () => controller.switchTab(2),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildSheetTabButton(
+                icon: Icons.travel_explore_rounded,
+                label: "nearby_trips".tr,
+                count: controller.nearbyTripsList.length,
+                isActive: controller.selectedTab == 2,
+                onTap: () => controller.switchTab(2),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1398,13 +1407,11 @@ class HomeScreen extends StatelessWidget {
   }
 
   void _showNavigationSnackbar(dynamic orderId, {bool isDestination = false}) {
-    Get.rawSnackbar(
-      message: isDestination
+    CustomSnackBar.info(
+      "navigation".tr,
+      isDestination
           ? "${"Live navigation to the destination for order number has been activated.".tr} #$orderId"
           : "${"Live navigation is now enabled for order number".tr} #$orderId",
-      duration: const Duration(seconds: 2),
-      snackPosition: SnackPosition.TOP,
-      backgroundColor: primaryColor.withOpacity(0.9),
     );
   }
 

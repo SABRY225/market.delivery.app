@@ -32,8 +32,18 @@ class TripDetailsController extends GetxController {
     statusRequest = handlingData(response);
 
     if (statusRequest == StatusRequest.success) {
-      if (response is Map && response['success'] == true) {
-        tripDetails = response['data'] ?? {};
+      if (response is Map) {
+        if (response['data'] != null && response['data'] is Map) {
+          tripDetails = response['data'];
+        } else if (response['trip'] != null && response['trip'] is Map) {
+          tripDetails = response['trip'];
+        } else if (response['id'] != null) {
+          tripDetails = response;
+        } else if (response['success'] == true) {
+          tripDetails = response;
+        } else {
+          statusRequest = StatusRequest.failure;
+        }
       } else {
         statusRequest = StatusRequest.failure;
       }

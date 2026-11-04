@@ -15,6 +15,7 @@ class AppLink {
   static const String nearbyTrips = "$server/trips/nearby";
   static const String myTrips = "$server/trips";
   static const String tripBase = "$server/trips";
+  static const String chats = "$server/chats";
   static const String contact = "$server/customer-chat";
   static const String shifts = "$server/delivery";
   static const String opportunities = "$server/delivery/opportunities/all";

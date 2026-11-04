@@ -73,8 +73,8 @@ class LanguageScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 50),
                   _buildModernButton(
-                    title: "Arabic",
-                    subtitle: "Arabic Language",
+                    title: "العربية",
+                    subtitle: "اللغة العربية",
                     flag: "🇪🇬",
                     onPressed: () => controller.changeLang("ar"),
                   ),

@@ -5,6 +5,7 @@ import 'package:delivery/view/screen/StatisticsScreen.dart';
 import 'package:delivery/view/screen/deliveryWallet_screen.dart';
 import 'package:delivery/view/screen/notifications_screen.dart';
 import 'package:delivery/view/screen/order_details_screen.dart';
+import 'package:delivery/view/screen/chat_screen.dart';
 import 'package:flutter/material.dart';
 import 'view/screen/LanguageScreen.dart';
 import 'view/screen/settingsLanguageScreen.dart';
@@ -39,6 +40,7 @@ class AppRoutes {
   static const String settings = "/settings";
 
   static const String tripDetails = "/trip-details";
+  static const String chat = "/chat";
 
   static Map<String, Widget Function(BuildContext)> routes = {
     login: (context) => const LoginScreen(),
@@ -57,6 +59,7 @@ class AppRoutes {
     idscan: (context) => HumanVerificationScreen(),
     detailesOrder: (context) => OrderDetailsScreen(),
     tripDetails: (context) => const TripDetailsScreen(),
+    chat: (context) => const ChatScreen(),
     shifts: (context) => const ShiftsScreen(),
     opportunities: (context) => const OpportunitiesScreen(),
   };

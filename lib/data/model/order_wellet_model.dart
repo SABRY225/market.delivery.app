@@ -15,12 +15,14 @@ class OrderWeeletModel {
 
   factory OrderWeeletModel.fromJson(Map<String, dynamic> json) {
     return OrderWeeletModel(
-      orderId: json['orderId']?.toString() ?? 'N/A',
-      time: json['time']?.toString() ?? '',
-      isToday: json['isToday'] ?? false,
-      restaurantName: json['restaurantName'] ?? 'Unknown restaurant',
+      orderId: (json['orderId'] ?? json['orders_id'] ?? json['id'] ?? 'N/A').toString(),
+      time: (json['time'] ?? json['delivered_at'] ?? '').toString(),
+      isToday: json['isToday'] == true,
+      restaurantName: (json['restaurantName'] ?? json['vendorName'] ?? json['vendor'] ?? 'مطعم').toString(),
       totalPaidToRestaurant:
-          (json['totalPaidToRestaurant'] as num?)?.toDouble() ?? 0.0,
+          (json['totalPaidToRestaurant'] as num?)?.toDouble() ??
+          (json['total'] as num?)?.toDouble() ??
+          0.0,
     );
   }
 }

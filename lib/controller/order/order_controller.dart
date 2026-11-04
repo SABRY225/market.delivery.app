@@ -5,6 +5,7 @@ import '../../core/functions/handling_data_controller.dart';
 import '../../data/datasource/remote/order_data.dart';
 import '../../core/class/crud.dart';
 import '../../data/datasource/mock/MockOrderModel.dart';
+import '../../core/functions/custom_snackbar.dart';
 
 class OrderController extends GetxController {
   final OrderData orderData = OrderData(Crud());
@@ -20,15 +21,26 @@ class OrderController extends GetxController {
     statusRequest = handlingData(response);
 
     if (StatusRequest.success == statusRequest) {
-      if (response['orders'] != null) {
+      List? fetchedOrders;
+      if (response is Map) {
+        if (response['orders'] is List) {
+          fetchedOrders = response['orders'];
+        } else if (response['data'] is List) {
+          fetchedOrders = response['data'];
+        }
+      } else if (response is List) {
+        fetchedOrders = response;
+      }
+
+      if (fetchedOrders != null) {
         orders.clear();
-        orders.addAll(response['orders']);
+        orders.addAll(fetchedOrders);
         _calculateActiveOrders();
       } else {
         statusRequest = StatusRequest.failure;
       }
     } else {
-      Get.snackbar("Error".tr, "Failed to retrieve updated data".tr);
+      CustomSnackBar.error("Error".tr, "Failed to retrieve updated data".tr);
     }
     update();
   }

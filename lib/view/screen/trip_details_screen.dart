@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../routes.dart';
 import '../../controller/trip_details_controller.dart';
 import '../../core/class/status_request.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,16 +10,16 @@ class TripDetailsScreen extends StatelessWidget {
   const TripDetailsScreen({super.key});
 
   static Color get primaryColor => const Color(0xFF002AFF);
-  static Color get textColor => Get.isDarkMode ? Colors.white : const Color(0xFF0F172A);
-  static Color get subtitleColor => Get.isDarkMode ? Colors.white70 : const Color(0xFF64748B);
+  static Color get textColor =>
+      Get.isDarkMode ? Colors.white : const Color(0xFF0F172A);
+  static Color get subtitleColor =>
+      Get.isDarkMode ? Colors.white70 : const Color(0xFF64748B);
   static Color get backgroundColor => Get.theme.scaffoldBackgroundColor;
-  static Color get cardColor => Get.isDarkMode ? const Color(0xFF1E293B) : Colors.white;
+  static Color get cardColor =>
+      Get.isDarkMode ? const Color(0xFF1E293B) : Colors.white;
 
   Future<void> _makePhoneCall(String phoneNumber) async {
-    final Uri launchUri = Uri(
-      scheme: 'tel',
-      path: phoneNumber,
-    );
+    final Uri launchUri = Uri(scheme: 'tel', path: phoneNumber);
     if (await canLaunchUrl(launchUri)) {
       await launchUrl(launchUri);
     } else {
@@ -55,7 +56,7 @@ class TripDetailsScreen extends StatelessWidget {
           ),
           body: _buildBody(controller),
         );
-      }
+      },
     );
   }
 
@@ -63,8 +64,8 @@ class TripDetailsScreen extends StatelessWidget {
     if (controller.statusRequest == StatusRequest.loading) {
       return Center(child: CircularProgressIndicator(color: primaryColor));
     } else if (controller.statusRequest == StatusRequest.failure ||
-               controller.statusRequest == StatusRequest.serverfailure ||
-               controller.statusRequest == StatusRequest.offlinefailure) {
+        controller.statusRequest == StatusRequest.serverfailure ||
+        controller.statusRequest == StatusRequest.offlinefailure) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -78,7 +79,7 @@ class TripDetailsScreen extends StatelessWidget {
             TextButton(
               onPressed: () => controller.getTripDetails(),
               child: Text("Retry".tr, style: TextStyle(color: primaryColor)),
-            )
+            ),
           ],
         ),
       );
@@ -96,6 +97,29 @@ class TripDetailsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       children: [
         _buildCustomerCard(customerName, phone),
+        if (const {
+          "accepted",
+          "driver_arrived",
+          "in_progress",
+          "completed",
+        }.contains(trip["status"]?.toString().toLowerCase())) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Get.toNamed(
+                AppRoutes.chat,
+                arguments: {
+                  "type": "trip",
+                  "id": controller.tripId,
+                  "title": "${"Chat with customer".tr} #${controller.tripId}",
+                },
+              ),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              label: Text("Chat with customer".tr),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
 
         _sectionCard(
@@ -166,7 +190,9 @@ class TripDetailsScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Get.isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: Get.isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0),
+        ),
       ),
       child: Row(
         children: [
@@ -191,10 +217,7 @@ class TripDetailsScreen extends StatelessWidget {
                 if (phone != null)
                   Text(
                     phone,
-                    style: TextStyle(
-                      color: subtitleColor,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: subtitleColor, fontSize: 13),
                   ),
               ],
             ),
@@ -227,7 +250,9 @@ class TripDetailsScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Get.isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: Get.isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,13 +277,7 @@ class TripDetailsScreen extends StatelessWidget {
       children: [
         Icon(icon, size: 20, color: color ?? subtitleColor),
         const SizedBox(width: 12),
-        Text(
-          label,
-          style: TextStyle(
-            color: subtitleColor,
-            fontSize: 13,
-          ),
-        ),
+        Text(label, style: TextStyle(color: subtitleColor, fontSize: 13)),
         const Spacer(),
         Text(
           value,

@@ -28,7 +28,7 @@ class SupportChatScreen extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: theme.primaryColor.withOpacity(0.1),
+                  backgroundColor: theme.primaryColor.withValues(alpha: 0.1),
                   child: Icon(Icons.headset_mic_rounded, color: theme.primaryColor),
                 ),
                 Positioned(
@@ -238,7 +238,7 @@ class SupportChatScreen extends StatelessWidget {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: isDark ? Colors.transparent : Colors.black.withOpacity(0.04),
+                        color: isDark ? Colors.transparent : Colors.black.withValues(alpha: 0.04),
                         blurRadius: 4,
                         offset: const Offset(0, 2),
                       ),
@@ -290,7 +290,7 @@ class SupportChatScreen extends StatelessWidget {
         color: cardColor,
         boxShadow: [
           BoxShadow(
-            color: isDark ? Colors.transparent : Colors.black.withOpacity(0.05),
+            color: isDark ? Colors.transparent : Colors.black.withValues(alpha: 0.05),
             blurRadius: 8,
             offset: const Offset(0, -2),
           ),

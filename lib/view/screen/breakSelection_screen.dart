@@ -30,13 +30,22 @@ class _BreakSelectionScreenState extends State<BreakSelectionScreen> {
     );
 
     try {
+      final token = LocalStorage.getToken();
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+      };
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
       final response = await http.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode({'duration': _selectedDuration}),
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        await LocalStorage.setOnline(false);
         final chosenDuration = _selectedDuration!;
         if (mounted) {
           Navigator.pushReplacement(

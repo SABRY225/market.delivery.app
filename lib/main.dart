@@ -15,18 +15,24 @@ late CameraDescription firstCamera;
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  print("New automatic alert and the app is closed: ${message.notification?.title}");
-  if (message.notification != null) {
+  await LocalStorage.init();
+  if (!LocalStorage.getNotifications()) {
+    return;
+  }
+  debugPrint("FCM background message: ${message.messageId}");
+  // Android system natively displays the notification when message.notification != null.
+  // We only show a local notification for data-only messages to avoid duplicate alerts.
+  if (message.notification == null && message.data.isNotEmpty) {
     NotificationService.showNotification(
-      title: message.notification!.title ?? "",
-      body: message.notification!.body ?? "",
+      title: message.data["title"] ?? "طلب جديد",
+      body: message.data["body"] ?? message.data["message"] ?? "",
     );
   }
 }
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized(); 
-
+ 
   try {
     final cameras = await availableCameras();
     firstCamera = cameras.firstWhere(
@@ -62,6 +68,7 @@ void main() async {
 
   await NotificationService.init();
   FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    if (!LocalStorage.getNotifications()) return;
     if (message.notification != null) {
       NotificationService.showNotification(
         title: message.notification!.title ?? "",
