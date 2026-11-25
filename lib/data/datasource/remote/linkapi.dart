@@ -20,4 +20,5 @@ class AppLink {
   static const String shifts = "$server/delivery";
   static const String opportunities = "$server/delivery/opportunities/all";
   static const String acceptOpportunity = "$server/delivery/opportunities";
+  static const String reviews = "$server/delivery";
 }

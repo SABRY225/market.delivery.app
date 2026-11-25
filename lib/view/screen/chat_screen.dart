@@ -78,7 +78,11 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       _error = null;
     } else {
-      _error = 'Unable to load messages'.tr;
+      if (_type == 'order') {
+        _error = "chat_after_pickup_notice".tr;
+      } else {
+        _error = 'Unable to load messages'.tr;
+      }
     }
 
     _loading = false;
@@ -133,6 +137,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final textColor = Get.isDarkMode ? Colors.white : const Color(0xFF0F172A);
     final backgroundColor = Get.theme.scaffoldBackgroundColor;
+    final bool isChatDisabled = _type == 'order' && _error != null && _messages.isEmpty;
 
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -161,11 +166,14 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      enabled: !isChatDisabled,
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.newline,
                       decoration: InputDecoration(
-                        hintText: 'Type a message'.tr,
+                        hintText: isChatDisabled
+                            ? 'order_pickup_notice'.tr
+                            : 'Type a message'.tr,
                         filled: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
@@ -180,7 +188,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
-                    onPressed: _sending ? null : _sendMessage,
+                    onPressed: (_sending || isChatDisabled) ? null : _sendMessage,
                     icon: _sending
                         ? const SizedBox(
                             width: 18,
@@ -204,13 +212,50 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     if (_error != null && _messages.isEmpty) {
+      final isOrderNotice = _type == 'order';
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!),
-            TextButton(onPressed: _loadMessages, child: Text('Retry'.tr)),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(28.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: (isOrderNotice ? const Color(0xFFF59E0B) : Colors.redAccent).withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isOrderNotice ? Icons.storefront_rounded : Icons.error_outline_rounded,
+                  color: isOrderNotice ? const Color(0xFFF59E0B) : Colors.redAccent,
+                  size: 34,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isOrderNotice ? "chat_not_available_yet".tr : 'Unable to load messages'.tr,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: const TextStyle(color: Colors.grey, fontSize: 13, height: 1.4),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: _loadMessages,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text('Retry'.tr),
+                style: ElevatedButton.styleFrom(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }

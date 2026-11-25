@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:delivery/core/services/local_storage.dart';
+import 'package:delivery/core/services/location_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:delivery/core/functions/handling_data_controller.dart';
 import 'package:delivery/data/datasource/remote/home_data.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:delivery/data/datasource/remote/order_data.dart';
 import '../../../core/class/status_request.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -119,57 +121,33 @@ class HomeController extends GetxController {
   }
 
   Future<void> startLiveLocationTracking() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return;
+    // Start continuous tracking service (keeps updating backend as long as the app is open)
+    await LocationService.instance.startTracking();
 
-    LocationPermission permission = await Geolocator.checkPermission();
-    bool isBackgroundGranted = await Permission.locationAlways.isGranted;
-
-    if (permission == LocationPermission.denied ||
-        (permission == LocationPermission.whileInUse && !isBackgroundGranted)) {
-      bool userAccepted = await _showProminentDisclosure();
-      if (!userAccepted) return;
-
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied ||
-            permission == LocationPermission.deniedForever)
-          return;
-      }
-
-      isBackgroundGranted = await Permission.locationAlways.isGranted;
-      if (!isBackgroundGranted) {
-        await Permission.locationAlways.request();
-      }
+    if (LocationService.instance.currentPosition != null) {
+      final pos = LocationService.instance.currentPosition!;
+      myCurrentLocation = LatLng(pos.latitude, pos.longitude);
+      updateDriverMarkerOnMap();
+      update();
     }
 
-    if (permission == LocationPermission.deniedForever) return;
-
-    const LocationSettings locationSettings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 10,
-    );
-
-    positionStream =
-        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
-          (Position position) {
-            myCurrentLocation = LatLng(position.latitude, position.longitude);
-            updateDriverMarkerOnMap();
-            if (currentSelectedCustomerLocation != null) {
-              drawRoute();
-            }
-            for (var trip in myTripsList) {
-              if (trip["status"] == "in_progress") {
-                homeData.trackingTrip(
-                  trip["id"].toString(),
-                  position.latitude,
-                  position.longitude,
-                );
-              }
-            }
-            update();
-          },
-        );
+    LocationService.instance.onLocationChanged = (Position position) {
+      myCurrentLocation = LatLng(position.latitude, position.longitude);
+      updateDriverMarkerOnMap();
+      if (currentSelectedCustomerLocation != null) {
+        drawRoute();
+      }
+      for (var trip in myTripsList) {
+        if (trip["status"] == "in_progress") {
+          homeData.trackingTrip(
+            trip["id"].toString(),
+            position.latitude,
+            position.longitude,
+          );
+        }
+      }
+      update();
+    };
   }
 
   void animateAndSelectCustomer(double customerLat, double customerLng) {
@@ -178,6 +156,17 @@ class HomeController extends GetxController {
       CameraUpdate.newLatLngZoom(currentSelectedCustomerLocation!, 15.5),
     );
     drawRoute(force: true);
+  }
+
+  void navigateToTargetOnHomeMap(double targetLat, double targetLng) {
+    currentSelectedCustomerLocation = LatLng(targetLat, targetLng);
+    if (mapController != null) {
+      mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(currentSelectedCustomerLocation!, 15.5),
+      );
+    }
+    drawRoute(force: true);
+    update();
   }
 
   void goToMyLocation() {
@@ -382,15 +371,58 @@ class HomeController extends GetxController {
 
       if (currentMode == "all" || currentMode == "delivery") {
         for (var order in ordersList) {
-          var lat = order["latitude"] ?? order["address_lat"];
-          var lng = order["longitude"] ?? order["address_long"];
-          if (lat != null && lng != null) {
-            addOrderMarker(
-              double.parse(lat.toString()),
-              double.parse(lng.toString()),
-              (order["id"] ?? order["orders_id"]).toString(),
-              isRide: false,
-            );
+          final orderId = (order["id"] ?? order["orders_id"]).toString();
+          final orderStatus = order["status"]?.toString().toLowerCase() ?? '';
+          final bool isShipped = orderStatus == "shipped";
+
+          // 1. موقع المطعم (نقطة استلام الطلب)
+          final restLatVal = order["pickup_lat"] ?? order["restaurant_lat"];
+          final restLngVal = order["pickup_lng"] ?? order["restaurant_lng"];
+          if (restLatVal != null && restLngVal != null) {
+            final double? rLat = double.tryParse(restLatVal.toString());
+            final double? rLng = double.tryParse(restLngVal.toString());
+            if (rLat != null && rLng != null && rLat != 0 && rLng != 0) {
+              final String restName = order["restaurant_name"]?.toString() ?? "المطعم";
+              markers.add(
+                Marker(
+                  markerId: MarkerId("order_pickup_$orderId"),
+                  position: LatLng(rLat, rLng),
+                  icon: BitmapDescriptor.defaultMarkerWithHue(
+                    isShipped ? BitmapDescriptor.hueYellow : BitmapDescriptor.hueOrange,
+                  ),
+                  infoWindow: InfoWindow(
+                    title: "نقطة الاستلام: $restName",
+                    snippet: isShipped ? "تم الاستلام بنجاح" : "توجه إلى المطعم لاستلام الطلب",
+                  ),
+                  onTap: () => animateAndSelectCustomer(rLat, rLng),
+                ),
+              );
+            }
+          }
+
+          // 2. موقع العميل (نقطة تسليم الطلب)
+          final custLatVal = order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
+          final custLngVal = order["dropoff_lng"] ?? order["longitude"] ?? order["address_long"];
+          if (custLatVal != null && custLngVal != null) {
+            final double? cLat = double.tryParse(custLatVal.toString());
+            final double? cLng = double.tryParse(custLngVal.toString());
+            if (cLat != null && cLng != null && cLat != 0 && cLng != 0) {
+              final String custName = order["customer"] ?? order["customer_name"] ?? "العميل";
+              markers.add(
+                Marker(
+                  markerId: MarkerId("order_dropoff_$orderId"),
+                  position: LatLng(cLat, cLng),
+                  icon: BitmapDescriptor.defaultMarkerWithHue(
+                    isShipped ? BitmapDescriptor.hueRed : BitmapDescriptor.hueCyan,
+                  ),
+                  infoWindow: InfoWindow(
+                    title: "نقطة التسليم: $custName",
+                    snippet: isShipped ? "توجه الآن لتسليم الطلب للعميل" : "نقطة تسليم العميل",
+                  ),
+                  onTap: () => animateAndSelectCustomer(cLat, cLng),
+                ),
+              );
+            }
           }
         }
       }
@@ -568,6 +600,62 @@ class HomeController extends GetxController {
     update();
   }
 
+  void routeToOrderPhase(Map order) {
+    final status = order["status"]?.toString().toLowerCase() ?? '';
+    final bool isShipped = status == "shipped";
+
+    if (!isShipped) {
+      // المرحلة الأولى: التوجيه إلى المطعم لاستلام الطلب
+      final restLatVal = order["pickup_lat"] ?? order["restaurant_lat"];
+      final restLngVal = order["pickup_lng"] ?? order["restaurant_lng"];
+      if (restLatVal != null && restLngVal != null) {
+        final double? rLat = double.tryParse(restLatVal.toString());
+        final double? rLng = double.tryParse(restLngVal.toString());
+        if (rLat != null && rLng != null && rLat != 0 && rLng != 0) {
+          animateAndSelectCustomer(rLat, rLng);
+          return;
+        }
+      }
+    }
+
+    // المرحلة الثانية: التوجيه إلى العميل لتسليم الطلب
+    final custLatVal = order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
+    final custLngVal = order["dropoff_lng"] ?? order["longitude"] ?? order["address_long"];
+    if (custLatVal != null && custLngVal != null) {
+      final double? cLat = double.tryParse(custLatVal.toString());
+      final double? cLng = double.tryParse(custLngVal.toString());
+      if (cLat != null && cLng != null && cLat != 0 && cLng != 0) {
+        animateAndSelectCustomer(cLat, cLng);
+      }
+    }
+  }
+
+  Future<bool> updateOrderStatus({
+    required dynamic orderId,
+    required String status,
+    String? dasc,
+    String? pin,
+  }) async {
+    try {
+      final orderData = OrderData(Get.find());
+      final dynamic response = await orderData.updateOrderStatus(
+        orderId: orderId,
+        status: status,
+        dasc: dasc,
+        pin: pin,
+      );
+
+      if (response is Map && (response["status"] == "success" || response["message"] != null)) {
+        await getDriverOrders(isSilent: true);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      print("Error in updateOrderStatus: $e");
+      return false;
+    }
+  }
+
   void addOrderMarker(
     double lat,
     double lng,
@@ -638,6 +726,9 @@ class HomeController extends GetxController {
 
   void cleanup() {
     _refreshTimer?.cancel();
+    if (LocationService.instance.onLocationChanged != null) {
+      LocationService.instance.onLocationChanged = null;
+    }
     positionStream?.cancel();
     mapController?.dispose();
     _connectivitySubscription?.cancel();

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'order_cancel_sheet.dart';
 import '../../core/functions/custom_snackbar.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -216,6 +217,11 @@ class HomeScreen extends StatelessWidget {
                         Icons.analytics_outlined,
                         "payments".tr,
                         () => Get.toNamed(AppRoutes.statistics),
+                      ),
+                      _buildDrawerItem(
+                        Icons.star_rate_rounded,
+                        "customer_reviews_title".tr,
+                        () => Get.toNamed(AppRoutes.reviews),
                       ),
                       _buildDrawerItem(
                         Icons.mail_outline_rounded,
@@ -818,16 +824,27 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildOrderCard(Map order, HomeController controller) {
-    double lat =
-        double.tryParse((order["latitude"] ?? 27.2579).toString()) ??
-            27.2579;
-    double lng =
-        double.tryParse((order["longitude"] ?? 33.8116).toString()) ??
-            33.8116;
+    final String orderId = (order["id"] ?? order["orders_id"] ?? "").toString();
+    final String status = order["status"]?.toString().toLowerCase() ?? '';
+    final bool isShipped = status == "shipped";
 
-    final List items = order["items"] is List ? order["items"] : [];
-    final String? vendorName =
-        items.isNotEmpty ? items.first["vendorName"]?.toString() : null;
+    // بيانات المطعم (نقطة الاستلام)
+    final restLatVal = order["pickup_lat"] ?? order["restaurant_lat"];
+    final restLngVal = order["pickup_lng"] ?? order["restaurant_lng"];
+    final double? restLat = restLatVal != null ? double.tryParse(restLatVal.toString()) : null;
+    final double? restLng = restLngVal != null ? double.tryParse(restLngVal.toString()) : null;
+    final String restName = order["restaurant_name"]?.toString() ?? "المطعم";
+    final String restAddress = order["restaurant_address"]?.toString() ?? order["pickup_address"]?.toString() ?? "عنوان المطعم";
+    final String restPhone = order["restaurant_phone"]?.toString() ?? "";
+
+    // بيانات العميل (نقطة التسليم)
+    final custLatVal = order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
+    final custLngVal = order["dropoff_lng"] ?? order["longitude"] ?? order["address_long"];
+    final double custLat = custLatVal != null ? (double.tryParse(custLatVal.toString()) ?? 27.2579) : 27.2579;
+    final double custLng = custLngVal != null ? (double.tryParse(custLngVal.toString()) ?? 33.8116) : 33.8116;
+    final String customerName = order["customer"]?.toString() ?? order["customer_name"]?.toString() ?? "العميل";
+    final String customerPhone = order["phone"]?.toString() ?? order["customer_phone"]?.toString() ?? "";
+    final String dropoffAddress = order["dropoff_address"]?.toString() ?? "نقطة تسليم العميل";
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -835,9 +852,13 @@ class HomeScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isShipped ? const Color(0xFF10B981).withOpacity(0.35) : const Color(0xFFF59E0B).withOpacity(0.35),
+          width: 1.5,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withOpacity(0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -846,6 +867,7 @@ class HomeScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header: Request number + Phase Badge + Price
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -854,13 +876,13 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.moped_rounded,
-                      color: primaryColor,
+                      color: isShipped ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
                       size: 20,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        "${"Request number #".tr} ${order["id"]}",
+                        "${"Request number #".tr} $orderId",
                         style: TextStyle(
                           color: textColor,
                           fontSize: 15,
@@ -873,10 +895,7 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: primaryColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(8),
@@ -885,106 +904,401 @@ class HomeScreen extends StatelessWidget {
                   "${order["total"] ?? 0} ${"egp".tr}",
                   style: TextStyle(
                     color: primaryColor,
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
             ],
           ),
-          Divider(height: 24, color: Color(0xFFF1F5F9), thickness: 1.2),
 
+          const SizedBox(height: 10),
+
+          // Phase indicator banner
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: isShipped ? const Color(0xFFECFDF5) : const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isShipped ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isShipped ? Icons.directions_bike_rounded : Icons.storefront_rounded,
+                  size: 16,
+                  color: isShipped ? const Color(0xFF059669) : const Color(0xFFD97706),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isShipped
+                        ? "phase_2_heading_to_customer".tr
+                        : "phase_1_heading_to_restaurant".tr,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: isShipped ? const Color(0xFF065F46) : const Color(0xFF92400E),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          Divider(height: 20, color: const Color(0xFFF1F5F9), thickness: 1.2),
+
+          // 1. Restaurant / Pickup info
           InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () {
-              controller.animateAndSelectCustomer(lat, lng);
-              _showNavigationSnackbar(order["id"]);
+              if (restLat != null && restLng != null) {
+                controller.animateAndSelectCustomer(restLat, restLng);
+                _showNavigationSnackbar(orderId);
+              }
             },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4.0),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: !isShipped ? const Color(0xFFFFFBEB) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: !isShipped ? const Color(0xFFFDE68A) : Colors.transparent,
+                ),
+              ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(
-                      Icons.person_pin_circle_outlined,
-                      size: 20,
-                      color: subtitleColor,
-                    ),
+                    child: const Icon(Icons.storefront_rounded, size: 20, color: Color(0xFFD97706)),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "customer_label".tr,
-                          style: TextStyle(
-                            color: subtitleColor,
-                            fontSize: 11,
-                          ),
+                          "pickup_location".tr,
+                          style: TextStyle(color: subtitleColor, fontSize: 11),
                         ),
                         Text(
-                          "${order["customer"] ?? ''}",
+                          restName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: textColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        if (order["phone"] != null &&
-                            "${order["phone"]}".isNotEmpty)
+                        if (restAddress.isNotEmpty)
                           Text(
-                            "${order["phone"]}",
-                            style: TextStyle(
-                              color: subtitleColor,
-                              fontSize: 12,
-                            ),
+                            restAddress,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: subtitleColor, fontSize: 11),
                           ),
                       ],
                     ),
                   ),
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: Color(0xFFFFF3E0),
-                    child: Icon(
-                      Icons.near_me_rounded,
-                      size: 14,
-                      color: primaryColor,
+                  if (restPhone.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.call_rounded, color: Color(0xFF10B981), size: 20),
+                      onPressed: () => launchUrl(Uri.parse("tel:$restPhone")),
+                      visualDensity: VisualDensity.compact,
                     ),
+                  IconButton(
+                    icon: Icon(Icons.near_me_rounded, color: !isShipped ? primaryColor : subtitleColor, size: 20),
+                    onPressed: () {
+                      if (restLat != null && restLng != null) {
+                        controller.animateAndSelectCustomer(restLat, restLng);
+                        _showNavigationSnackbar(orderId);
+                      }
+                    },
+                    visualDensity: VisualDensity.compact,
                   ),
                 ],
               ),
             ),
           ),
 
-          if (vendorName != null) ...[
-            const SizedBox(height: 6),
+          const SizedBox(height: 8),
+
+          // 2. Customer / Dropoff info
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              controller.animateAndSelectCustomer(custLat, custLng);
+              _showNavigationSnackbar(orderId, isDestination: true);
+            },
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isShipped ? const Color(0xFFECFDF5) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isShipped ? const Color(0xFFA7F3D0) : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD1FAE5),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.person_pin_circle_rounded, size: 20, color: Color(0xFF059669)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "customer_label".tr,
+                          style: TextStyle(color: subtitleColor, fontSize: 11),
+                        ),
+                        Text(
+                          customerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (dropoffAddress.isNotEmpty)
+                          Text(
+                            dropoffAddress,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: subtitleColor, fontSize: 11),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (customerPhone.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.call_rounded, color: Color(0xFF10B981), size: 20),
+                      onPressed: () => launchUrl(Uri.parse("tel:$customerPhone")),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  IconButton(
+                    icon: Icon(Icons.near_me_rounded, color: isShipped ? primaryColor : subtitleColor, size: 20),
+                    onPressed: () {
+                      controller.animateAndSelectCustomer(custLat, custLng);
+                      _showNavigationSnackbar(orderId, isDestination: true);
+                    },
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Primary Actions: Picked Up vs Delivered vs Cancel Sheet
+          if (!isShipped) ...[
             Row(
               children: [
-                Icon(
-                  Icons.storefront_outlined,
-                  size: 16,
-                  color: subtitleColor,
-                ),
-                const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    items.length > 1
-                        ? "$vendorName (+${items.length - 1})"
-                        : vendorName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: subtitleColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                  flex: 3,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      Get.dialog(
+                        AlertDialog(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          title: Text("confirm_pickup_title".tr),
+                          content: Text("${"confirm_pickup_prompt".tr} #$orderId"),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Get.back(),
+                              child: Text("cancel".tr, style: TextStyle(color: subtitleColor)),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFD97706),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              onPressed: () async {
+                                Get.back();
+                                final success = await controller.updateOrderStatus(
+                                  orderId: orderId,
+                                  status: "shipped",
+                                );
+                                if (success) {
+                                  controller.animateAndSelectCustomer(custLat, custLng);
+                                  CustomSnackBar.success(
+                                    "order_pickup_success".tr,
+                                    "pickup_success_heading_to_customer".tr,
+                                  );
+                                } else {
+                                  CustomSnackBar.error("error".tr, "pickup_confirm_failed".tr);
+                                }
+                              },
+                              child: Text("confirm_pickup_btn".tr, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                    label: Text(
+                      "order_picked_up_button".tr,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Get.bottomSheet(
+                        OrderCancelSheet(order: order),
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                      side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: Text(
+                      "cannot_pickup".tr,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      final paymentMethod = order["payment"]?.toString().toLowerCase() ?? '';
+                      final bool isCard = paymentMethod == "visa" || paymentMethod == "card";
+                      final TextEditingController pinController = TextEditingController();
+
+                      Get.dialog(
+                        AlertDialog(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          title: Text("Confirm Delivery".tr),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text("${"are_you_sure_delivered".tr} #$orderId؟"),
+                              if (isCard) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  "enter_pin_from_customer".tr,
+                                  style: TextStyle(fontSize: 12, color: subtitleColor),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: pinController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    hintText: "delivery_pin".tr,
+                                    filled: true,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Get.back(),
+                              child: Text("Back".tr, style: TextStyle(color: subtitleColor)),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF10B981),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              onPressed: () async {
+                                if (isCard && pinController.text.trim().isEmpty) {
+                                  CustomSnackBar.warning("alert".tr, "pin_required_warning".tr);
+                                  return;
+                                }
+                                Get.back();
+                                final success = await controller.updateOrderStatus(
+                                  orderId: orderId,
+                                  status: "delivered",
+                                  pin: isCard ? pinController.text.trim() : null,
+                                );
+                                if (success) {
+                                  CustomSnackBar.success(
+                                    "order_delivered_success".tr,
+                                    "order_delivered_success".tr,
+                                  );
+                                } else {
+                                  CustomSnackBar.error("error".tr, "order_delivered_failed".tr);
+                                }
+                              },
+                              child: Text("Confirm".tr, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.check_circle_rounded, size: 18),
+                    label: Text(
+                      "Deliver Order".tr,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Get.bottomSheet(
+                        OrderCancelSheet(order: order),
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                      side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: Text(
+                      "undelivered_order".tr,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -992,80 +1306,27 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (order["deliveryFee"] != null)
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.local_shipping_outlined,
-                        size: 16,
-                        color: subtitleColor,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        "${order["deliveryFee"]} ${"egp".tr}",
-                        style: TextStyle(
-                          color: subtitleColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (order["payment"] != null)
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.payments_outlined,
-                        size: 16,
-                        color: subtitleColor,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        "${order["payment"]}",
-                        style: TextStyle(
-                          color: subtitleColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+          const SizedBox(height: 8),
 
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () => Get.toNamed(
-                        AppRoutes.detailesOrder,
-                        arguments: order,
-                      ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      "order_details".tr,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+          // Order details link button
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              onPressed: () => Get.toNamed(AppRoutes.detailesOrder, arguments: order),
+              icon: Icon(Icons.info_outline_rounded, size: 16, color: primaryColor),
+              label: Text(
+                "order_details".tr,
+                style: TextStyle(
+                  color: primaryColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
                 ),
               ),
-            ],
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
           ),
         ],
       ),

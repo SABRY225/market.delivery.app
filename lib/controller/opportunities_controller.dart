@@ -6,19 +6,39 @@ import 'package:get/get.dart';
 import 'package:delivery/core/functions/custom_snackbar.dart';
 
 class OpportunitiesController extends GetxController {
-  OpportunitiesData opportunitiesData = OpportunitiesData(Get.find());
+  final OpportunitiesData opportunitiesData = OpportunitiesData(Get.find());
   List data = [];
   StatusRequest statusRequest = StatusRequest.none;
+  int selectedTabIndex = 0; // 0: Available, 1: My Opportunities
+  String? acceptingId;
+
+  List get availableOpportunities =>
+      data.where((o) => o is Map && o['is_assigned'] != true && o['status'] == 'open').toList();
+
+  List get myOpportunities =>
+      data.where((o) => o is Map && o['is_assigned'] == true).toList();
+
+  List get currentList =>
+      selectedTabIndex == 0 ? availableOpportunities : myOpportunities;
+
+  void changeTab(int index) {
+    selectedTabIndex = index;
+    update();
+  }
 
   Future<void> getData() async {
-    data.clear();
     statusRequest = StatusRequest.loading;
     update();
+
     dynamic response = await opportunitiesData.getOpportunities();
     statusRequest = handlingData(response);
+
     if (StatusRequest.success == statusRequest) {
+      data.clear();
       if (response is Map && response['data'] is List) {
         data.addAll(response['data']);
+      } else if (response is Map && response['opportunities'] is List) {
+        data.addAll(response['opportunities']);
       } else if (response is List) {
         data.addAll(response);
       } else {
@@ -29,24 +49,28 @@ class OpportunitiesController extends GetxController {
   }
 
   Future<void> acceptOpportunity(String id) async {
-    statusRequest = StatusRequest.loading;
+    acceptingId = id;
     update();
-    String deliveryId = (LocalStorage.getUserId() ?? '').toString();
+
+    final String deliveryId = (LocalStorage.getUserId() ?? '').toString();
     dynamic response = await opportunitiesData.acceptOpportunity(id, deliveryId);
-    statusRequest = handlingData(response);
-    if (StatusRequest.success == statusRequest) {
-      if (response is Map && (response['status'] == "success" || response['success'] == true)) {
+    final requestStatus = handlingData(response);
+
+    if (StatusRequest.success == requestStatus) {
+      if (response is Map &&
+          (response['status'] == "success" || response['success'] == true)) {
         CustomSnackBar.success(
-          "alert".tr,
-          "تم قبول الفرصة بنجاح",
+          "success_title".tr,
+          "opportunity_accepted_success".tr,
         );
-        getData(); 
+        selectedTabIndex = 1; // الانتقال مباشرة إلى قائمة فرصي لمتابعة التقدم
+        await getData();
       } else {
         CustomSnackBar.error(
           "alert".tr,
-          response['message'] ?? "Error accepting opportunity".tr,
+          (response is Map ? response['message'] : null) ??
+              "Error accepting opportunity".tr,
         );
-        statusRequest = StatusRequest.failure;
       }
     } else {
       CustomSnackBar.error(
@@ -54,6 +78,8 @@ class OpportunitiesController extends GetxController {
         "Network error".tr,
       );
     }
+
+    acceptingId = null;
     update();
   }
 

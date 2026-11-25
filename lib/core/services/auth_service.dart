@@ -12,6 +12,7 @@ import '../../controller/order/order_details_controller.dart';
 import '../../controller/shifts_controller.dart';
 import '../../routes.dart';
 import 'local_storage.dart';
+import 'location_service.dart';
 
 class AuthService {
   static bool _logoutInProgress = false;
@@ -22,6 +23,9 @@ class AuthService {
     _logoutInProgress = true;
 
     try {
+      // 0. Stop continuous location tracking
+      LocationService.instance.stopTracking();
+
       // 1. Cleanup HomeController active timers and subscriptions
       if (Get.isRegistered<HomeController>()) {
         try {

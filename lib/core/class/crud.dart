@@ -45,10 +45,14 @@ class Crud {
       );
       return true;
     } else if (response.statusCode == 403) {
-      CustomSnackBar.error(
-        "alert".tr, 
-        "Access denied or forbidden".tr,
-      );
+      final isChat = response.request?.url.path.contains('/chats/') == true ||
+          response.body.contains('المحادثة');
+      if (!isChat) {
+        CustomSnackBar.error(
+          "alert".tr, 
+          "Access denied or forbidden".tr,
+        );
+      }
       return true;
     }
     return false;
@@ -85,13 +89,13 @@ class Crud {
     }
   }
 
-  Future<Either<StatusRequest, Map>> putData(
+  Future<Either<StatusRequest, Map>> putJsonData(
     String linkurl,
-    bool online,
+    Map data,
   ) async {
     try {
       final headers = _getHeaders();
-      final body = jsonEncode({"online": online});
+      final body = jsonEncode(data);
       _logRequest('PUT', linkurl, headers, body);
       var response = await http.put(
         Uri.parse(linkurl),
@@ -119,6 +123,13 @@ class Crud {
     }
   }
 
+  Future<Either<StatusRequest, Map>> putData(
+    String linkurl,
+    bool online,
+  ) async {
+    return putJsonData(linkurl, {"online": online});
+  }
+
   Future<Either<StatusRequest, Map>> patchData(
     String linkurl,
     Map data,
@@ -126,8 +137,8 @@ class Crud {
     try {
       final headers = _getHeaders();
       final body = jsonEncode(data);
-      _logRequest('PATCH/PUT', linkurl, headers, body);
-      var response = await http.put(
+      _logRequest('PATCH', linkurl, headers, body);
+      var response = await http.patch(
         Uri.parse(linkurl),
         headers: headers,
         body: body,

@@ -23,12 +23,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _fetchNotifications() async {
-    final String url =
-        '${AppLink.deliveryStatus}/${LocalStorage.getUserId()}/notifications';
+    final userId = LocalStorage.getUserId();
+    if (userId == null || userId == 0) {
+      setState(() {
+        _notifications = [];
+        _isLoading = false;
+      });
+      return;
+    }
+
+    final String url = '${AppLink.deliveryStatus}/$userId/notifications';
 
     try {
       final token = LocalStorage.getToken();
-      final headers = <String, String>{};
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+      };
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
@@ -41,6 +51,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             _notifications = decoded;
           } else if (decoded is Map && decoded['data'] is List) {
             _notifications = decoded['data'];
+          } else if (decoded is Map && decoded['notifications'] is List) {
+            _notifications = decoded['notifications'];
           } else {
             _notifications = [];
           }
@@ -74,8 +86,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     if (notificationId == null) return;
 
+    final userId = LocalStorage.getUserId();
     final String url =
-        '${AppLink.deliveryStatus}/${LocalStorage.getUserId()}/notifications/read/$notificationId';
+        '${AppLink.deliveryStatus}/$userId/notifications/read/$notificationId';
 
     try {
       final token = LocalStorage.getToken();
@@ -102,8 +115,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }
     });
 
+    final userId = LocalStorage.getUserId();
     final String url =
-        '${AppLink.deliveryStatus}/${LocalStorage.getUserId()}/notifications/read-all';
+        '${AppLink.deliveryStatus}/$userId/notifications/read-all';
 
     try {
       final token = LocalStorage.getToken();
@@ -142,24 +156,123 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         now.subtract(const Duration(days: 1)).month == dateTime.month &&
         now.subtract(const Duration(days: 1)).day == dateTime.day;
 
+    final bool isArabic = (Get.locale?.languageCode ?? 'ar') == 'ar';
+
     String datePart;
     if (isToday) {
-      datePart = "اليوم";
+      datePart = 'today'.tr;
     } else if (isYesterday) {
-      datePart = "أمس";
+      datePart = 'yesterday'.tr;
     } else {
       datePart =
           "${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}";
     }
 
     int hour = dateTime.hour;
-    final period = hour >= 12 ? "م" : "ص";
+    final period = isArabic
+        ? (hour >= 12 ? "م" : "ص")
+        : (hour >= 12 ? "PM" : "AM");
     if (hour == 0) hour = 12;
     if (hour > 12) hour -= 12;
     final minute = dateTime.minute.toString().padLeft(2, '0');
     final timePart = "$hour:$minute $period";
 
     return "$datePart  •  $timePart";
+  }
+
+  String _getLocalizedTitle(String? rawTitle) {
+    if (rawTitle == null || rawTitle.isEmpty) return '';
+    final bool isArabic = (Get.locale?.languageCode ?? 'ar') == 'ar';
+    final title = rawTitle.trim();
+
+    if (isArabic) {
+      if (title.contains("New order available")) return "طلب جديد متاح! 🚨";
+      if (title.contains("New order")) return "طلب جديد 🚚";
+      if (title.contains("Order delivered successfully")) return "تم تسليم الطلب بنجاح! 🚀";
+      if (title.contains("New trip available") || title.contains("New ride available")) return "رحلة جديدة متاحة 🚗";
+      if (title.contains("Order cancelled") || title.contains("Order canceled")) return "تم إلغاء الطلب ❌";
+      if (title.contains("Order status updated")) return "تم تحديث حالة الطلب";
+      if (title.contains("Driver arrived")) return "وصل السائق إلى الموقع 📍";
+      if (title.contains("Trip started")) return "بدأت الرحلة 🚗";
+      if (title.contains("Trip ended") || title.contains("Trip completed")) return "اكتملت الرحلة بنجاح ✅";
+      if (title.contains("FCM Token updated")) return "تم تحديث إعدادات التنبيهات";
+      if (title.contains("استلام وجبتك") || title.contains("استلام الطلب من المطعم") || title.contains("picked up")) return "تم استلام الطلب من المطعم! 🛵";
+      if (title.contains("تعذر تسليم") || title.contains("تعذر التسليم")) return "تعذر تسليم الطلب ❌";
+      return title;
+    } else {
+      if (title.contains("طلب جديد متاح")) return "New order available! 🚨";
+      if (title.contains("طلب جديد")) return "New order 🚚";
+      if (title.contains("تم تسليم") || title.contains("تسليم الطلب")) return "Order delivered successfully! 🚀";
+      if (title.contains("استلام وجبتك") || title.contains("استلام الطلب من المطعم") || title.contains("استلام الطلب")) return "Order picked up from restaurant! 🛵";
+      if (title.contains("رحلة جديدة متاحة") || title.contains("مشوار جديد")) return "New trip available 🚗";
+      if (title.contains("تعذر تسليم") || title.contains("تعذر التسليم")) return "Failed to deliver order ❌";
+      if (title.contains("تم إلغاء") || title.contains("إلغاء الطلب")) return "Order cancelled ❌";
+      if (title.contains("تحديث حالة")) return "Order status updated";
+      if (title.contains("وصل السائق") || title.contains("وصل الكابتن")) return "Driver arrived at location 📍";
+      if (title.contains("بدأت الرحلة") || title.contains("بدء الرحلة")) return "Trip started 🚗";
+      if (title.contains("اكتملت الرحلة") || title.contains("انتهاء الرحلة")) return "Trip completed successfully ✅";
+      return title;
+    }
+  }
+
+  String _getLocalizedMessage(String? rawMessage) {
+    if (rawMessage == null || rawMessage.isEmpty) return '';
+    final bool isArabic = (Get.locale?.languageCode ?? 'ar') == 'ar';
+    final msg = rawMessage.trim();
+
+    if (isArabic) {
+      if (msg.contains("FCM Token updated successfully")) {
+        return "تم تحديث وتفعيل التنبيهات بنجاح.";
+      }
+      if (msg.contains("You have a new order worth")) {
+        final match = RegExp(r'worth\s+([\d.]+)\s*(?:EGP|egp)?').firstMatch(msg);
+        final price = match?.group(1) ?? '';
+        return "لديك طلب جديد بقيمة $price ج.م في انتظار قبولك.";
+      }
+      if (msg.contains("A new ride is available") || msg.contains("new trip available")) {
+        return "توجد رحلة جديدة متاحة للقبول.";
+      }
+      if (msg.contains("Order #") && msg.contains("delivered")) {
+        final match = RegExp(r'#(\d+)').firstMatch(msg);
+        final orderId = match?.group(1) ?? '';
+        return "أحسنت! تم تأكيد تسليم الطلب رقم #$orderId بنجاح، وتم تسجيل العملية في حسابك.";
+      }
+      return msg;
+    } else {
+      if (msg.contains("لديك طلب جديد بقيمة")) {
+        final match = RegExp(r'بقيمة\s+([\d.]+)').firstMatch(msg);
+        final price = match?.group(1) ?? '';
+        return "You have a new order worth $price EGP awaiting your acceptance.";
+      }
+      if (msg.contains("توجد رحلة جديدة متاحة للقبول") || msg.contains("رحلة جديدة متاحة")) {
+        return "A new ride is available for acceptance.";
+      }
+      if (msg.contains("تم تأكيد تسليم الطلب") || msg.contains("تم تسليم طلبك")) {
+        final match = RegExp(r'#(\d+)').firstMatch(msg);
+        final orderId = match?.group(1) ?? '';
+        return "Well done! Order #$orderId delivery confirmed and credited to your account.";
+      }
+      if (msg.contains("تم إلغاء طلبك") || msg.contains("تم إلغاء الطلب")) {
+        final match = RegExp(r'#(\d+)').firstMatch(msg);
+        final orderId = match?.group(1) ?? '';
+        return "Order #$orderId has been cancelled.";
+      }
+      if (msg.contains("وصل السائق إلى نقطة الالتقاط")) {
+        return "Driver has arrived at the pickup location.";
+      }
+      if (msg.contains("بدأت الرحلة بنجاح")) {
+        return "Trip has started successfully. Have a safe trip!";
+      }
+      if (msg.contains("المندوب استلم") || msg.contains("تم استلام وجبتك")) {
+        return "The order has been picked up from the restaurant and is on its way to you! 🛵";
+      }
+      if (msg.contains("تعذر تسليم طلبك") || msg.contains("سبب عدم التسليم")) {
+        final match = RegExp(r'#(\d+)').firstMatch(msg);
+        final orderId = match?.group(1) ?? '';
+        return "Could not deliver order #$orderId. Please check order details.";
+      }
+      return msg;
+    }
   }
 
   @override
@@ -173,11 +286,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final unreadBgColor =
         isDark ? const Color(0xFF1E293B) : const Color(0xFFF0F5FF);
     final subTextColor = isDark ? Colors.white70 : Colors.grey;
+    final bool isArabic = (Get.locale?.languageCode ?? 'ar') == 'ar';
 
     final hasUnread = _notifications.any((item) => item['read'] != true);
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: bgColor,
         appBar: AppBar(
@@ -204,9 +318,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 onPressed: _markAllAsRead,
                 icon: const Icon(Icons.done_all_rounded,
                     color: Colors.white, size: 18),
-                label: const Text(
-                  "قراءة الكل",
-                  style: TextStyle(
+                label: Text(
+                  "mark_all_as_read".tr,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -269,6 +383,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       itemBuilder: (context, index) {
                         final item = _notifications[index];
                         final bool isRead = item['read'] == true;
+                        final displayTitle = _getLocalizedTitle(item['title']);
+                        final displayMessage = _getLocalizedMessage(item['message']);
 
                         return Container(
                           margin: const EdgeInsets.symmetric(vertical: 6.0),
@@ -277,7 +393,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: isRead
-                                  ? (isDark
+                                   ? (isDark
                                       ? Colors.white10
                                       : const Color(0xFFE2E8F0))
                                   : primaryColor.withValues(alpha: 0.35),
@@ -343,7 +459,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                             children: [
                                               Expanded(
                                                 child: Text(
-                                                  item['title'] ?? '',
+                                                  displayTitle,
                                                   style: TextStyle(
                                                     fontWeight: isRead
                                                         ? FontWeight.w600
@@ -372,9 +488,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                         BorderRadius.circular(
                                                             10),
                                                   ),
-                                                  child: const Text(
-                                                    "جديد",
-                                                    style: TextStyle(
+                                                  child: Text(
+                                                    "new".tr,
+                                                    style: const TextStyle(
                                                       color: Colors.white,
                                                       fontSize: 10,
                                                       fontWeight:
@@ -395,7 +511,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                     ),
                                                     const SizedBox(width: 3),
                                                     Text(
-                                                      "تمت القراءة",
+                                                      "read_status".tr,
                                                       style: TextStyle(
                                                         fontSize: 11,
                                                         color: Colors
@@ -410,7 +526,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           ),
                                           const SizedBox(height: 6),
                                           Text(
-                                            item['message'] ?? '',
+                                            displayMessage,
                                             style: TextStyle(
                                               color: isRead
                                                   ? subTextColor
@@ -467,6 +583,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 'ride':
         return Icons.local_taxi_rounded;
       case 'system':
+      case 'campaign':
         return Icons.gpp_good_rounded;
       default:
         return Icons.notifications_rounded;

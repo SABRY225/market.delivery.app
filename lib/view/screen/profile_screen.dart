@@ -81,6 +81,11 @@ class ProfileScreen extends StatelessWidget {
                       onTap: () => Get.toNamed(AppRoutes.statistics),
                     ),
                     _buildListTile(
+                      icon: Icons.star_rate_rounded,
+                      title: "customer_reviews_title".tr,
+                      onTap: () => Get.toNamed(AppRoutes.reviews),
+                    ),
+                    _buildListTile(
                       icon: Icons.contact_mail, 
                       title: "contact".tr,
                       onTap: () => Get.toNamed(AppRoutes.contact),

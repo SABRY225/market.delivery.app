@@ -18,6 +18,7 @@ import 'view/screen/shifts_screen.dart';
 import 'view/screen/opportunities_screen.dart';
 import 'view/screen/settings_screen.dart';
 import 'view/screen/trip_details_screen.dart';
+import 'view/screen/reviews_screen.dart';
 
 class AppRoutes {
   static const String login = "/login";
@@ -41,6 +42,7 @@ class AppRoutes {
 
   static const String tripDetails = "/trip-details";
   static const String chat = "/chat";
+  static const String reviews = "/reviews";
 
   static Map<String, Widget Function(BuildContext)> routes = {
     login: (context) => const LoginScreen(),
@@ -62,5 +64,6 @@ class AppRoutes {
     chat: (context) => const ChatScreen(),
     shifts: (context) => const ShiftsScreen(),
     opportunities: (context) => const OpportunitiesScreen(),
+    reviews: (context) => const ReviewsScreen(),
   };
 }

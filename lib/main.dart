@@ -1,6 +1,7 @@
 import 'controller/locale_controller.dart';
 import 'core/localization/translation.dart';
 import 'core/services/local_storage.dart';
+import 'core/services/location_service.dart';
 import 'core/services/notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -61,6 +62,11 @@ void main() async {
   );
 
   await LocalStorage.init(); 
+
+  final LocationService locationService = Get.put(LocationService(), permanent: true);
+  if (LocalStorage.isLoggedIn()) {
+    locationService.startTracking();
+  }
 
   final LocaleController localeController = Get.put(LocaleController());
 

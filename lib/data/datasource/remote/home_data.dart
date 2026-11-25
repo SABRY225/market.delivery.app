@@ -37,6 +37,14 @@ class HomeData {
     return response.fold((l) => l, (r) => r);
   }
 
+  Future<Object> updateDriverLocation(int driverId, double lat, double lng) async {
+    var response = await crud.putJsonData(
+      "${AppLink.deliveryStatus}/$driverId/location",
+      {"latitude": lat, "longitude": lng},
+    );
+    return response.fold((l) => l, (r) => r);
+  }
+
   Future<Object> updateWorkingMode(int driverId, model) async {
     print('${AppLink.workingmode}/$driverId/working-mode');
     var response = await crud.postData(

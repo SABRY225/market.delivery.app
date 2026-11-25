@@ -82,7 +82,7 @@ class StatisticsScreen extends StatelessWidget {
                           Icon(Icons.inventory_2_outlined, size: 48, color: iconColor),
                           const SizedBox(height: 12),
                           Text(
-                            "لا توجد طلبات مكتملة حالياً",
+                            "no_completed_orders_currently".tr,
                             style: TextStyle(color: iconColor, fontSize: 14),
                           ),
                         ],
@@ -110,7 +110,7 @@ class StatisticsScreen extends StatelessWidget {
   Widget _buildEarningsOverviewCard(StatisticsController controller) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: textColor,
         borderRadius: BorderRadius.circular(16),
@@ -125,24 +125,44 @@ class StatisticsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            "Your current total commission".tr,
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                "Your current total commission".tr,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  "after_platform_fee_deduction".tr,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
                 controller.totalCommission,
-                style: TextStyle(
+                style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 36,
+                  fontSize: 34,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -157,36 +177,74 @@ class StatisticsScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 15),
-          Divider(color: Colors.white10, thickness: 1),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Number of completed orders".tr,
-                    style: TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    "${controller.orderCount} ${"orders".tr}",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "total_delivery_earnings".tr,
+                      style: const TextStyle(color: Colors.white54, fontSize: 11),
                     ),
-                  ),
-                ],
-              ),
-              Icon(
-                Icons.bar_chart_rounded,
-                color: primaryColor.withOpacity(0.8),
-                size: 28,
-              ),
-            ],
+                    const SizedBox(height: 4),
+                    Text(
+                      "${controller.grossCommission} ${'egp'.tr}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                Container(width: 1, height: 26, color: Colors.white12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "platform_commission".tr,
+                      style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 11),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "- ${controller.platformCommission} ${'egp'.tr}",
+                      style: const TextStyle(
+                        color: Color(0xFFF87171),
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                Container(width: 1, height: 26, color: Colors.white12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "completed".tr,
+                      style: const TextStyle(color: Colors.white54, fontSize: 11),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "${controller.orderCount} ${'orders'.tr}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -197,6 +255,10 @@ class StatisticsScreen extends StatelessWidget {
     final Map<String, dynamic> order =
         rawOrder is Map ? Map<String, dynamic>.from(rawOrder) : {};
     bool isTrip = order['type'] == 'trip';
+
+    final gross = order['grossEarnings'] ?? order['commission'] ?? '0';
+    final platformFee = order['platformCommission'] ?? '0';
+    final net = order['netCommission'] ?? order['commission'] ?? '0';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -226,7 +288,7 @@ class StatisticsScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    isTrip ? "Smart transport ride: ${order['id'] ?? ''}" : "${"order number:".tr} ${order['id'] ?? ''}",
+                    isTrip ? "${"smart_transport_ride".tr}: ${order['id'] ?? ''}" : "${"order number:".tr} ${order['id'] ?? ''}",
                     style: TextStyle(
                       color: textColor,
                       fontWeight: FontWeight.bold,
@@ -235,19 +297,33 @@ class StatisticsScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              Text(
-                "${order['commission'] ?? '0'} + ${"commission".tr}",
-                style: TextStyle(
-                  color: primaryColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    "+ $net ${"egp".tr}",
+                    style: const TextStyle(
+                      color: Color(0xFF16A34A),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    "net_profit".tr,
+                    style: const TextStyle(
+                      color: Color(0xFF16A34A),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Divider(color: Color(0xFFF1F5F9), thickness: 1),
+            child: Divider(color: const Color(0xFFF1F5F9), thickness: 1),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -257,13 +333,13 @@ class StatisticsScreen extends StatelessWidget {
                   Icon(Icons.person_outline, color: iconColor, size: 16),
                   const SizedBox(width: 6),
                   Text(
-                    isTrip ? "Passenger: ${order['customer'] ?? ''}" : "${"The client:".tr} ${order['customer'] ?? ''}",
+                    isTrip ? "${"passenger_label".tr}: ${order['customer'] ?? ''}" : "${"The client:".tr} ${order['customer'] ?? ''}",
                     style: TextStyle(color: iconColor, fontSize: 13),
                   ),
                 ],
               ),
               Text(
-                "${"total:".tr} ${double.tryParse(order['total']?.toString() ?? '0')?.toStringAsFixed(2) ?? '0.00'} egp",
+                "${"total:".tr} ${double.tryParse(order['total']?.toString() ?? '0')?.toStringAsFixed(2) ?? '0.00'} ${'egp'.tr}",
                 style: TextStyle(
                   color: textColor,
                   fontSize: 13,
@@ -271,6 +347,31 @@ class StatisticsScreen extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "${"delivery_fee_label".tr}: $gross ${'egp'.tr}",
+                  style: TextStyle(color: iconColor, fontSize: 11),
+                ),
+                Text(
+                  "${"platform_commission_label".tr}: -$platformFee ${'egp'.tr}",
+                  style: const TextStyle(
+                    color: Color(0xFFDC2626),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Row(

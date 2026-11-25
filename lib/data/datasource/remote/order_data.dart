@@ -13,4 +13,22 @@ class OrderData {
     );
     return response.fold((l) => l, (r) => r);
   }
+
+  Future<Object> updateOrderStatus({
+    required dynamic orderId,
+    required String status,
+    String? dasc,
+    String? pin,
+  }) async {
+    Map<String, dynamic> body = {
+      "status": status,
+      if (dasc != null && dasc.isNotEmpty) "dasc": dasc,
+      if (pin != null && pin.isNotEmpty) "pin": pin,
+    };
+    var response = await crud.patchData(
+      "${AppLink.changeOrderStatus}/$orderId/status-order",
+      body,
+    );
+    return response.fold((l) => l, (r) => r);
+  }
 }
