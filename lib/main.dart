@@ -4,6 +4,7 @@ import 'core/services/local_storage.dart';
 import 'core/services/location_service.dart';
 import 'core/services/notification_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'routes.dart';
 
@@ -24,7 +25,8 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // Android system natively displays the notification when message.notification != null.
   // We only show a local notification for data-only messages to avoid duplicate alerts.
   if (message.notification == null && message.data.isNotEmpty) {
-    NotificationService.showNotification(
+    await NotificationService.init(requestPermission: false);
+    await NotificationService.showNotification(
       title: message.data["title"] ?? "طلب جديد",
       body: message.data["body"] ?? message.data["message"] ?? "",
     );
@@ -32,8 +34,8 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized(); 
- 
+  WidgetsFlutterBinding.ensureInitialized();
+
   try {
     final cameras = await availableCameras();
     firstCamera = cameras.firstWhere(
@@ -43,27 +45,30 @@ void main() async {
   } catch (e) {
     debugPrint("Camera initialization error: $e");
   }
-  await Firebase.initializeApp(
-    options: const FirebaseOptions(
-      apiKey: 'AIzaSyBmJEbx3gCHxmjxQyg-oP2DKlHJPGXFh68',
-      appId: '1:862339284408:web:8cd540137167fd488be34d',
-      messagingSenderId: '862339284408',
-      projectId: 'restaurant-3958c',
-    ),
-  );
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    await Firebase.initializeApp();
+  } else {
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyBmJEbx3gCHxmjxQyg-oP2DKlHJPGXFh68',
+        appId: '1:862339284408:web:8cd540137167fd488be34d',
+        messagingSenderId: '862339284408',
+        projectId: 'restaurant-3958c',
+      ),
+    );
+  }
 
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   FirebaseMessaging messaging = FirebaseMessaging.instance;
-  await messaging.requestPermission(
-    alert: true,
-    badge: true,
-    sound: true,
+  await messaging.requestPermission(alert: true, badge: true, sound: true);
+
+  await LocalStorage.init();
+
+  final LocationService locationService = Get.put(
+    LocationService(),
+    permanent: true,
   );
-
-  await LocalStorage.init(); 
-
-  final LocationService locationService = Get.put(LocationService(), permanent: true);
   if (LocalStorage.isLoggedIn()) {
     locationService.startTracking();
   }
@@ -73,10 +78,10 @@ void main() async {
   String startRoute = await localeController.checkInitialRoute();
 
   await NotificationService.init();
-  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+  FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
     if (!LocalStorage.getNotifications()) return;
     if (message.notification != null) {
-      NotificationService.showNotification(
+      await NotificationService.showNotification(
         title: message.notification!.title ?? "",
         body: message.notification!.body ?? "",
       );

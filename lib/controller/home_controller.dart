@@ -1,38 +1,60 @@
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:delivery/core/services/local_storage.dart';
 import 'package:delivery/core/services/location_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:delivery/core/functions/handling_data_controller.dart';
 import 'package:delivery/data/datasource/remote/home_data.dart';
+import 'package:delivery/data/datasource/remote/auth/login_data.dart';
+import 'package:delivery/data/datasource/remote/linkapi.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:delivery/data/datasource/remote/order_data.dart';
 import '../../../core/class/status_request.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:permission_handler/permission_handler.dart';
 import '../../../core/functions/custom_snackbar.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 
 class HomeController extends GetxController {
   StatusRequest statusRequest = StatusRequest.none;
   bool isAvailable = true;
   bool hasInternet = true;
   StreamSubscription? _connectivitySubscription;
+  StreamSubscription<RemoteMessage>? _messageSubscription;
+  StreamSubscription<String>? _tokenRefreshSubscription;
   bool _isDrawingRoute = false;
   LatLng? _lastRoutedStart;
   LatLng? _lastRoutedEnd;
+  final FlutterTts _navigationTts = FlutterTts();
+  Future<bool>? _navigationVoiceSetup;
+  final List<_NavigationStep> _navigationSteps = [];
+  final Set<String> _announcedManeuvers = {};
+  int _nextNavigationStepIndex = 0;
+  int _navigationSession = 0;
+  double _currentHeading = 0;
+  bool isDrivingModeActive = false;
+  String navigationInstruction = '';
+  double? navigationDistanceMeters;
 
   List ordersList = [];
   List myTripsList = [];
   List nearbyTripsList = [];
+  final Set<String> processingDeliveryOffers = {};
+  final Set<String> processingTripOffers = {};
 
   int selectedTab = 0;
 
   Map driverData = {};
 
   late HomeData homeData;
+  late LoginData loginData;
 
   GoogleMapController? mapController;
   final LatLng kInitialCenter = const LatLng(27.2579, 33.8116);
@@ -48,10 +70,14 @@ class HomeController extends GetxController {
   Set<Polyline> polylines = {};
 
   Timer? _refreshTimer;
+  Future<void>? _driverOrdersRefresh;
+  bool _driverOrdersRefreshQueued = false;
+  IO.Socket? _realtimeSocket;
 
   @override
   void onInit() {
     homeData = HomeData(Get.find());
+    loginData = LoginData(Get.find());
     getDriverProfile();
     getDriverOrders();
     startLiveLocationTracking();
@@ -59,10 +85,108 @@ class HomeController extends GetxController {
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
       _updateConnectionStatus,
     );
+    if (LocalStorage.isLoggedIn()) {
+      _connectRealtimeUpdates();
+    }
+    _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
+      if (message.data['type'] == 'order' || message.data['type'] == 'trip') {
+        unawaited(getDriverOrders(isSilent: true));
+      }
+    });
+    if (LocalStorage.isLoggedIn()) {
+      if (LocalStorage.getNotifications()) {
+        unawaited(_syncFcmToken());
+      }
+      _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh
+          .listen(
+            (token) => unawaited(_syncFcmToken(token)),
+            onError: (Object error) {
+              debugPrint('FCM token refresh stream failed: $error');
+            },
+          );
+    }
     _refreshTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
       getDriverOrders(isSilent: true);
     });
     super.onInit();
+  }
+
+  void _connectRealtimeUpdates() {
+    final token = LocalStorage.getToken();
+    if (token == null || token.isEmpty) return;
+
+    final socket = IO.io(
+      Uri.parse(AppLink.server).origin,
+      IO.OptionBuilder()
+          .setTransports(['websocket'])
+          .setAuth({'token': token})
+          .enableReconnection()
+          .disableAutoConnect()
+          .build(),
+    );
+    _realtimeSocket = socket;
+
+    const refreshEvents = [
+      'new_delivery_offer',
+      'delivery_offer_accepted',
+      'delivery_offer_expired',
+      'order_assigned',
+      'order_group_updated',
+      'order-status-updated',
+      'order_updated',
+      'new_trip',
+      'trip_updated',
+    ];
+    for (final event in refreshEvents) {
+      socket.on(event, (_) => unawaited(getDriverOrders(isSilent: true)));
+    }
+
+    socket.onConnect((_) {
+      debugPrint('Realtime order and trip updates connected.');
+      unawaited(getDriverOrders(isSilent: true));
+    });
+    socket.onConnectError((error) {
+      debugPrint('Realtime connection failed: $error');
+    });
+    socket.onError((error) {
+      debugPrint('Realtime socket error: $error');
+    });
+    socket.connect();
+  }
+
+  Future<void> _syncFcmToken([String? refreshedToken]) async {
+    if (!LocalStorage.isLoggedIn() || !LocalStorage.getNotifications()) return;
+
+    final deliveryId = LocalStorage.getUserId();
+    if (deliveryId == null) return;
+
+    try {
+      final token =
+          refreshedToken ?? await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) {
+        debugPrint(
+          'FCM token unavailable; delivery notifications cannot be registered.',
+        );
+        return;
+      }
+
+      final result = await loginData.patchData(deliveryId, token);
+      if (result is StatusRequest) {
+        if (result != StatusRequest.success) {
+          debugPrint('FCM token registration failed: $result');
+        }
+      } else if (result is! Map || result['success'] != true) {
+        debugPrint('FCM token registration returned an unsuccessful response.');
+      }
+    } on FirebaseException catch (error) {
+      debugPrint(
+        'FCM token registration failed (${error.code}): ${error.message}',
+      );
+    } on PlatformException catch (error) {
+      debugPrint(
+        'FCM token registration failed (${error.code}): ${error.message}',
+      );
+    }
   }
 
   Future<void> _checkInitialInternet() async {
@@ -127,13 +251,17 @@ class HomeController extends GetxController {
     if (LocationService.instance.currentPosition != null) {
       final pos = LocationService.instance.currentPosition!;
       myCurrentLocation = LatLng(pos.latitude, pos.longitude);
+      _currentHeading = pos.heading;
       updateDriverMarkerOnMap();
       update();
     }
 
     LocationService.instance.onLocationChanged = (Position position) {
       myCurrentLocation = LatLng(position.latitude, position.longitude);
+      _currentHeading = position.heading;
       updateDriverMarkerOnMap();
+      _followDriverCamera();
+      _updateNavigationProgress(myCurrentLocation);
       if (currentSelectedCustomerLocation != null) {
         drawRoute();
       }
@@ -170,9 +298,249 @@ class HomeController extends GetxController {
   }
 
   void goToMyLocation() {
-    mapController?.animateCamera(
-      CameraUpdate.newLatLngZoom(myCurrentLocation, 15.5),
+    if (isDrivingModeActive) {
+      _followDriverCamera();
+    } else {
+      mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(myCurrentLocation, 15.5),
+      );
+    }
+  }
+
+  void startInAppNavigation(double targetLat, double targetLng) {
+    _navigationSession++;
+    isDrivingModeActive = true;
+    currentSelectedCustomerLocation = LatLng(targetLat, targetLng);
+    _navigationSteps.clear();
+    _announcedManeuvers.clear();
+    _nextNavigationStepIndex = 0;
+    navigationInstruction = 'navigation_route_calculating'.tr;
+    navigationDistanceMeters = null;
+    _followDriverCamera();
+    drawRoute(force: true);
+    unawaited(_initializeNavigationVoice());
+    update();
+  }
+
+  void stopInAppNavigation() {
+    _navigationSession++;
+    isDrivingModeActive = false;
+    navigationDistanceMeters = null;
+    unawaited(_navigationTts.stop());
+    update();
+  }
+
+  void _followDriverCamera() {
+    final controller = mapController;
+    if (!isDrivingModeActive || controller == null) return;
+
+    unawaited(
+      controller.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(
+            target: myCurrentLocation,
+            zoom: 18,
+            tilt: 55,
+            bearing: _currentHeading.clamp(0, 360).toDouble(),
+          ),
+        ),
+      ),
     );
+  }
+
+  Future<bool> _initializeNavigationVoice() {
+    return _navigationVoiceSetup ??= _configureNavigationVoice();
+  }
+
+  Future<bool> _configureNavigationVoice() async {
+    final language = Get.locale?.languageCode == 'ar' ? 'ar-EG' : 'en-US';
+    try {
+      if (await _navigationTts.isLanguageAvailable(language) != true) {
+        CustomSnackBar.error('Error'.tr, 'navigation_voice_unavailable'.tr);
+        return false;
+      }
+
+      await _navigationTts.setLanguage(language);
+      await _navigationTts.setSpeechRate(0.48);
+      await _navigationTts.setVolume(1);
+      await _navigationTts.awaitSpeakCompletion(true);
+      return true;
+    } on PlatformException catch (error) {
+      debugPrint('Navigation voice setup failed: ${error.message}');
+      CustomSnackBar.error('Error'.tr, 'navigation_voice_unavailable'.tr);
+      return false;
+    }
+  }
+
+  Future<void> _speakNavigationInstruction(String text, int session) async {
+    if (await _initializeNavigationVoice() != true ||
+        session != _navigationSession) {
+      return;
+    }
+
+    try {
+      await _navigationTts.speak(text);
+    } on PlatformException catch (error) {
+      debugPrint('Navigation voice playback failed: ${error.message}');
+      CustomSnackBar.error('Error'.tr, 'navigation_voice_unavailable'.tr);
+    }
+  }
+
+  List<_NavigationStep> _parseNavigationSteps(List<dynamic> rawSteps) {
+    final steps = <_NavigationStep>[];
+    for (final rawStep in rawSteps) {
+      if (rawStep is! Map || rawStep['maneuver'] is! Map) continue;
+
+      final maneuver = rawStep['maneuver'] as Map;
+      final location = maneuver['location'];
+      if (location is! List || location.length < 2) continue;
+      if (location[0] is! num || location[1] is! num) continue;
+
+      final type = maneuver['type']?.toString() ?? 'continue';
+      final modifier = maneuver['modifier']?.toString() ?? '';
+      final roadName = rawStep['name']?.toString().trim() ?? '';
+      final action = _navigationAction(type, modifier);
+      final instruction = roadName.isEmpty || type == 'arrive'
+          ? action
+          : '$action ${"navigation_onto".tr} $roadName';
+
+      steps.add(
+        _NavigationStep(
+          key: '${location[1]},${location[0]}:$type:$modifier',
+          latitude: (location[1] as num).toDouble(),
+          longitude: (location[0] as num).toDouble(),
+          type: type,
+          instruction: instruction,
+        ),
+      );
+    }
+    return steps;
+  }
+
+  String _navigationAction(String type, String modifier) {
+    if (type == 'arrive') return 'navigation_arrive'.tr;
+    if (type == 'depart') return 'navigation_depart'.tr;
+    if (type == 'turn' || type == 'end of road' || type == 'roundabout turn') {
+      switch (modifier) {
+        case 'left':
+          return 'navigation_turn_left'.tr;
+        case 'right':
+          return 'navigation_turn_right'.tr;
+        case 'slight left':
+          return 'navigation_turn_slight_left'.tr;
+        case 'slight right':
+          return 'navigation_turn_slight_right'.tr;
+        case 'sharp left':
+          return 'navigation_turn_sharp_left'.tr;
+        case 'sharp right':
+          return 'navigation_turn_sharp_right'.tr;
+        case 'uturn':
+        case 'U-turn':
+          return 'navigation_turn_around'.tr;
+        default:
+          return 'navigation_continue'.tr;
+      }
+    }
+    if (type == 'roundabout' || type == 'rotary' || type == 'exit roundabout') {
+      return 'navigation_roundabout'.tr;
+    }
+    if (type == 'merge') return 'navigation_merge'.tr;
+    if (type == 'fork') {
+      if (modifier.contains('left')) return 'navigation_keep_left'.tr;
+      if (modifier.contains('right')) return 'navigation_keep_right'.tr;
+      return 'navigation_continue'.tr;
+    }
+    if (type == 'on ramp') return 'navigation_on_ramp'.tr;
+    if (type == 'off ramp') return 'navigation_off_ramp'.tr;
+    return 'navigation_continue'.tr;
+  }
+
+  void _replaceNavigationSteps(List<_NavigationStep> steps) {
+    final previousStep = _nextNavigationStepIndex < _navigationSteps.length
+        ? _navigationSteps[_nextNavigationStepIndex]
+        : null;
+    var nextIndex = -1;
+    if (previousStep != null) {
+      nextIndex = steps.indexWhere((step) => step.key == previousStep.key);
+    }
+
+    _navigationSteps
+      ..clear()
+      ..addAll(steps);
+
+    if (_navigationSteps.isEmpty) {
+      _nextNavigationStepIndex = 0;
+      if (isDrivingModeActive) {
+        navigationInstruction = 'navigation_route_unavailable'.tr;
+        navigationDistanceMeters = null;
+      }
+      update();
+      return;
+    }
+
+    if (nextIndex < 0 || nextIndex >= _navigationSteps.length) {
+      nextIndex = _navigationSteps.indexWhere((step) => step.type != 'depart');
+      if (nextIndex < 0) nextIndex = 0;
+    }
+    _nextNavigationStepIndex = nextIndex;
+    _updateNavigationProgress(myCurrentLocation);
+    update();
+  }
+
+  void _updateNavigationProgress(LatLng location) {
+    if (!isDrivingModeActive || _navigationSteps.isEmpty) return;
+
+    while (_nextNavigationStepIndex < _navigationSteps.length) {
+      final step = _navigationSteps[_nextNavigationStepIndex];
+      final distance = Geolocator.distanceBetween(
+        location.latitude,
+        location.longitude,
+        step.latitude,
+        step.longitude,
+      );
+
+      if (step.type == 'depart') {
+        _nextNavigationStepIndex++;
+        continue;
+      }
+
+      if (step.type == 'arrive' && distance <= 30) {
+        navigationInstruction = step.instruction;
+        navigationDistanceMeters = 0;
+        isDrivingModeActive = false;
+        if (_announcedManeuvers.add(step.key)) {
+          unawaited(
+            _speakNavigationInstruction(step.instruction, _navigationSession),
+          );
+        }
+        update();
+        return;
+      }
+
+      if (distance <= 30 && step.type != 'arrive') {
+        _nextNavigationStepIndex++;
+        continue;
+      }
+
+      navigationInstruction = step.instruction;
+      navigationDistanceMeters = distance;
+      if (step.type != 'arrive' &&
+          distance <= 500 &&
+          _announcedManeuvers.add(step.key)) {
+        final voiceMessage =
+            '${"navigation_in".tr} ${distance.round()} '
+            '${"navigation_meters".tr}, ${step.instruction}';
+        unawaited(
+          _speakNavigationInstruction(voiceMessage, _navigationSession),
+        );
+      }
+      return;
+    }
+
+    navigationInstruction = 'navigation_arrive'.tr;
+    navigationDistanceMeters = 0;
+    isDrivingModeActive = false;
+    update();
   }
 
   Future<void> drawRoute({bool force = false}) async {
@@ -205,7 +573,7 @@ class HomeController extends GetxController {
         'https://router.project-osrm.org/route/v1/driving/'
         '${start.longitude},${start.latitude};'
         '${end.longitude},${end.latitude}'
-        '?overview=full&geometries=geojson',
+        '?overview=full&geometries=geojson&steps=true',
       );
 
       final response = await http.get(url).timeout(const Duration(seconds: 8));
@@ -215,7 +583,8 @@ class HomeController extends GetxController {
         final routes = data['routes'];
 
         if (routes != null && routes.isNotEmpty) {
-          final List coords = routes[0]['geometry']['coordinates'];
+          final route = routes[0];
+          final List coords = route['geometry']['coordinates'];
           final List<LatLng> routePoints = coords
               .map<LatLng>((c) => LatLng(c[1], c[0]))
               .toList();
@@ -233,6 +602,11 @@ class HomeController extends GetxController {
                 endCap: Cap.roundCap,
               ),
             );
+          final legs = route['legs'] as List?;
+          final rawSteps = legs != null && legs.isNotEmpty
+              ? (legs.first['steps'] as List? ?? const [])
+              : const [];
+          _replaceNavigationSteps(_parseNavigationSteps(rawSteps));
           _lastRoutedStart = start;
           _lastRoutedEnd = end;
           update();
@@ -244,6 +618,12 @@ class HomeController extends GetxController {
       print("route error: $e");
     } finally {
       _isDrawingRoute = false;
+    }
+
+    if (isDrivingModeActive && _navigationSteps.isEmpty) {
+      navigationInstruction = 'navigation_route_unavailable'.tr;
+      navigationDistanceMeters = null;
+      update();
     }
 
     // Only fallback if no route has been drawn yet
@@ -291,6 +671,30 @@ class HomeController extends GetxController {
   }
 
   Future<void> getDriverOrders({bool isSilent = false}) async {
+    final runningRefresh = _driverOrdersRefresh;
+    if (runningRefresh != null) {
+      _driverOrdersRefreshQueued = true;
+      return runningRefresh;
+    }
+
+    late final Future<void> refresh;
+    refresh = _runDriverOrdersRefreshes(isSilent).whenComplete(() {
+      if (identical(_driverOrdersRefresh, refresh)) _driverOrdersRefresh = null;
+    });
+    _driverOrdersRefresh = refresh;
+    return refresh;
+  }
+
+  Future<void> _runDriverOrdersRefreshes(bool isSilent) async {
+    var silentRefresh = isSilent;
+    do {
+      _driverOrdersRefreshQueued = false;
+      await _fetchDriverOrders(isSilent: silentRefresh);
+      silentRefresh = true;
+    } while (_driverOrdersRefreshQueued);
+  }
+
+  Future<void> _fetchDriverOrders({required bool isSilent}) async {
     if (!isSilent) {
       statusRequest = StatusRequest.loading;
       update();
@@ -382,17 +786,22 @@ class HomeController extends GetxController {
             final double? rLat = double.tryParse(restLatVal.toString());
             final double? rLng = double.tryParse(restLngVal.toString());
             if (rLat != null && rLng != null && rLat != 0 && rLng != 0) {
-              final String restName = order["restaurant_name"]?.toString() ?? "المطعم";
+              final String restName =
+                  order["restaurant_name"]?.toString() ?? "المطعم";
               markers.add(
                 Marker(
                   markerId: MarkerId("order_pickup_$orderId"),
                   position: LatLng(rLat, rLng),
                   icon: BitmapDescriptor.defaultMarkerWithHue(
-                    isShipped ? BitmapDescriptor.hueYellow : BitmapDescriptor.hueOrange,
+                    isShipped
+                        ? BitmapDescriptor.hueYellow
+                        : BitmapDescriptor.hueOrange,
                   ),
                   infoWindow: InfoWindow(
                     title: "نقطة الاستلام: $restName",
-                    snippet: isShipped ? "تم الاستلام بنجاح" : "توجه إلى المطعم لاستلام الطلب",
+                    snippet: isShipped
+                        ? "تم الاستلام بنجاح"
+                        : "توجه إلى المطعم لاستلام الطلب",
                   ),
                   onTap: () => animateAndSelectCustomer(rLat, rLng),
                 ),
@@ -401,23 +810,32 @@ class HomeController extends GetxController {
           }
 
           // 2. موقع العميل (نقطة تسليم الطلب)
-          final custLatVal = order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
-          final custLngVal = order["dropoff_lng"] ?? order["longitude"] ?? order["address_long"];
+          final custLatVal =
+              order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
+          final custLngVal =
+              order["dropoff_lng"] ??
+              order["longitude"] ??
+              order["address_long"];
           if (custLatVal != null && custLngVal != null) {
             final double? cLat = double.tryParse(custLatVal.toString());
             final double? cLng = double.tryParse(custLngVal.toString());
             if (cLat != null && cLng != null && cLat != 0 && cLng != 0) {
-              final String custName = order["customer"] ?? order["customer_name"] ?? "العميل";
+              final String custName =
+                  order["customer"] ?? order["customer_name"] ?? "العميل";
               markers.add(
                 Marker(
                   markerId: MarkerId("order_dropoff_$orderId"),
                   position: LatLng(cLat, cLng),
                   icon: BitmapDescriptor.defaultMarkerWithHue(
-                    isShipped ? BitmapDescriptor.hueRed : BitmapDescriptor.hueCyan,
+                    isShipped
+                        ? BitmapDescriptor.hueRed
+                        : BitmapDescriptor.hueCyan,
                   ),
                   infoWindow: InfoWindow(
                     title: "نقطة التسليم: $custName",
-                    snippet: isShipped ? "توجه الآن لتسليم الطلب للعميل" : "نقطة تسليم العميل",
+                    snippet: isShipped
+                        ? "توجه الآن لتسليم الطلب للعميل"
+                        : "نقطة تسليم العميل",
                   ),
                   onTap: () => animateAndSelectCustomer(cLat, cLng),
                 ),
@@ -481,39 +899,99 @@ class HomeController extends GetxController {
         );
       } catch (e) {
         print("Error updating driver status: $e");
-        CustomSnackBar.error("Error".tr, "Could not update status on server".tr);
+        CustomSnackBar.error(
+          "Error".tr,
+          "Could not update status on server".tr,
+        );
       }
     }
   }
 
-  Future<void> applyForTrip(String tripId) async {
-    statusRequest = StatusRequest.loading;
-    update();
+  bool _isSuccessfulAction(dynamic response) =>
+      response is Map &&
+      (response['success'] == true ||
+          response['status'] == 'success' ||
+          response['data'] != null);
 
-    dynamic response = await homeData.applyForTrip(tripId, driverData["id"]);
-    statusRequest = handlingData(response);
-    print(response);
-    if (statusRequest == StatusRequest.success) {
-      if (response['status'] == 'success' || response['success'] == true) {
+  void _showActionFailure(dynamic response) {
+    final message = response is Map && response['message'] != null
+        ? response['message'].toString()
+        : 'offer_action_failed'.tr;
+    CustomSnackBar.error('Error'.tr, message);
+  }
+
+  Future<void> acceptDeliveryOffer(String requestId) async {
+    if (!processingDeliveryOffers.add(requestId)) return;
+    update();
+    try {
+      final response = await homeData.acceptDeliveryOffer(requestId);
+      if (_isSuccessfulAction(response)) {
         CustomSnackBar.success(
-          "success_title".tr,
-          "Trip accepted successfully".tr,
+          'success_title'.tr,
+          'delivery_offer_accepted'.tr,
         );
-        await getDriverOrders();
+        await getDriverOrders(isSilent: true);
       } else {
-        CustomSnackBar.warning(
-          "alert".tr,
-          response['message'] ?? "Sorry, trip no longer available".tr,
-        );
+        _showActionFailure(response);
       }
-    } else {
-      CustomSnackBar.error(
-        "Error".tr,
-        "Error communicating with server".tr,
-      );
+    } finally {
+      processingDeliveryOffers.remove(requestId);
+      update();
     }
+  }
 
+  Future<void> rejectDeliveryOffer(String requestId) async {
+    if (!processingDeliveryOffers.add(requestId)) return;
     update();
+    try {
+      final response = await homeData.rejectDeliveryOffer(requestId);
+      if (_isSuccessfulAction(response)) {
+        CustomSnackBar.success(
+          'success_title'.tr,
+          'delivery_offer_rejected'.tr,
+        );
+        await getDriverOrders(isSilent: true);
+      } else {
+        _showActionFailure(response);
+      }
+    } finally {
+      processingDeliveryOffers.remove(requestId);
+      update();
+    }
+  }
+
+  Future<void> acceptTrip(String tripId) async {
+    if (!processingTripOffers.add(tripId)) return;
+    update();
+    try {
+      final response = await homeData.acceptTrip(tripId);
+      if (_isSuccessfulAction(response)) {
+        CustomSnackBar.success('success_title'.tr, 'trip_offer_accepted'.tr);
+        await getDriverOrders(isSilent: true);
+      } else {
+        _showActionFailure(response);
+      }
+    } finally {
+      processingTripOffers.remove(tripId);
+      update();
+    }
+  }
+
+  Future<void> rejectTrip(String tripId) async {
+    if (!processingTripOffers.add(tripId)) return;
+    update();
+    try {
+      final response = await homeData.rejectTrip(tripId);
+      if (_isSuccessfulAction(response)) {
+        CustomSnackBar.success('success_title'.tr, 'trip_offer_rejected'.tr);
+        await getDriverOrders(isSilent: true);
+      } else {
+        _showActionFailure(response);
+      }
+    } finally {
+      processingTripOffers.remove(tripId);
+      update();
+    }
   }
 
   Future<void> arriveTrip(String tripId) async {
@@ -536,10 +1014,7 @@ class HomeController extends GetxController {
         );
       }
     } else {
-      CustomSnackBar.error(
-        "Error".tr,
-        "Error communicating with server".tr,
-      );
+      CustomSnackBar.error("Error".tr, "Error communicating with server".tr);
     }
     update();
   }
@@ -564,17 +1039,77 @@ class HomeController extends GetxController {
         );
       }
     } else {
-      CustomSnackBar.error(
-        "Error".tr,
-        "Error communicating with server".tr,
-      );
+      CustomSnackBar.error("Error".tr, "Error communicating with server".tr);
     }
     update();
   }
 
   Future<void> completeTripAction(String tripId) async {
+    late final Position position;
+    try {
+      position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+    } catch (error) {
+      debugPrint(
+        "Unable to get a fresh location before completing trip: $error",
+      );
+      CustomSnackBar.warning(
+        "alert".tr,
+        "trip_completion_location_unavailable".tr,
+      );
+      return;
+    }
+
+    Map? tripData;
+    for (final trip in myTripsList) {
+      if (trip is Map && trip["id"]?.toString() == tripId) {
+        tripData = trip;
+        break;
+      }
+    }
+    final dropoffLat = double.tryParse(
+      tripData?["dropoffLat"]?.toString() ?? "",
+    );
+    final dropoffLng = double.tryParse(
+      tripData?["dropoffLng"]?.toString() ?? "",
+    );
+    if (dropoffLat == null || dropoffLng == null) {
+      CustomSnackBar.warning(
+        "alert".tr,
+        "trip_completion_location_unavailable".tr,
+      );
+      return;
+    }
+
+    final distanceToDestination = Geolocator.distanceBetween(
+      position.latitude,
+      position.longitude,
+      dropoffLat,
+      dropoffLng,
+    );
+    if (distanceToDestination > 10) {
+      CustomSnackBar.warning("alert".tr, "trip_completion_too_far".tr);
+      return;
+    }
+
     statusRequest = StatusRequest.loading;
     update();
+
+    final trackingResponse = await homeData.trackingTrip(
+      tripId,
+      position.latitude,
+      position.longitude,
+    );
+    if (trackingResponse is! Map || trackingResponse["success"] != true) {
+      statusRequest = StatusRequest.success;
+      CustomSnackBar.error("Error".tr, "Check server connection and retry.".tr);
+      update();
+      return;
+    }
 
     dynamic response = await homeData.completeTrip(tripId);
     statusRequest = handlingData(response);
@@ -592,10 +1127,7 @@ class HomeController extends GetxController {
         );
       }
     } else {
-      CustomSnackBar.error(
-        "Error".tr,
-        "Error communicating with server".tr,
-      );
+      CustomSnackBar.error("Error".tr, "Error communicating with server".tr);
     }
     update();
   }
@@ -619,8 +1151,10 @@ class HomeController extends GetxController {
     }
 
     // المرحلة الثانية: التوجيه إلى العميل لتسليم الطلب
-    final custLatVal = order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
-    final custLngVal = order["dropoff_lng"] ?? order["longitude"] ?? order["address_long"];
+    final custLatVal =
+        order["dropoff_lat"] ?? order["latitude"] ?? order["address_lat"];
+    final custLngVal =
+        order["dropoff_lng"] ?? order["longitude"] ?? order["address_long"];
     if (custLatVal != null && custLngVal != null) {
       final double? cLat = double.tryParse(custLatVal.toString());
       final double? cLng = double.tryParse(custLngVal.toString());
@@ -645,7 +1179,8 @@ class HomeController extends GetxController {
         pin: pin,
       );
 
-      if (response is Map && (response["status"] == "success" || response["message"] != null)) {
+      if (response is Map &&
+          (response["status"] == "success" || response["message"] != null)) {
         await getDriverOrders(isSilent: true);
         return true;
       }
@@ -710,10 +1245,7 @@ class HomeController extends GetxController {
 
       await getDriverOrders();
     } else {
-      CustomSnackBar.error(
-        "alert".tr,
-        "Failed to change work mode".tr,
-      );
+      CustomSnackBar.error("alert".tr, "Failed to change work mode".tr);
       update();
     }
   }
@@ -726,12 +1258,18 @@ class HomeController extends GetxController {
 
   void cleanup() {
     _refreshTimer?.cancel();
+    _realtimeSocket?.dispose();
+    _realtimeSocket = null;
+    _tokenRefreshSubscription?.cancel();
+    _navigationSession++;
+    unawaited(_navigationTts.stop());
     if (LocationService.instance.onLocationChanged != null) {
       LocationService.instance.onLocationChanged = null;
     }
     positionStream?.cancel();
     mapController?.dispose();
     _connectivitySubscription?.cancel();
+    _messageSubscription?.cancel();
   }
 
   @override
@@ -739,4 +1277,20 @@ class HomeController extends GetxController {
     cleanup();
     super.onClose();
   }
+}
+
+class _NavigationStep {
+  const _NavigationStep({
+    required this.key,
+    required this.latitude,
+    required this.longitude,
+    required this.type,
+    required this.instruction,
+  });
+
+  final String key;
+  final double latitude;
+  final double longitude;
+  final String type;
+  final String instruction;
 }

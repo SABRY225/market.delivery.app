@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:delivery/core/services/local_storage.dart';
+import 'package:delivery/core/services/auth_service.dart';
 import '../../../core/class/status_request.dart';
 import '../core/functions/custom_snackbar.dart';
 
@@ -54,12 +55,17 @@ class FaceVerificationController extends GetxController {
 
     statusRequest = StatusRequest.loading;
     update();
+    var sessionExpired = false;
 
     try {
       final image = await cameraController!.takePicture();
 
       final request = http.MultipartRequest('POST', Uri.parse(AppLink.verifyHuman));
-      request.fields['userId'] = LocalStorage.getUserId().toString();
+      final token = LocalStorage.getToken();
+      if (token == null || token.isEmpty) {
+        throw StateError('Authentication token is missing');
+      }
+      request.headers['Authorization'] = 'Bearer $token';
 
       request.files.add(
         await http.MultipartFile.fromPath('photo', image.path),
@@ -75,7 +81,29 @@ class FaceVerificationController extends GetxController {
         final String message = data['message'] ?? 'Verified successfully'.tr;
 
         if (isSuccess) {
-          await LocalStorage.setFaceVerified(true);
+          final verifiedToken = data['token']?.toString() ?? '';
+          final sessionExpiresAt = DateTime.tryParse(
+            data['expiresAt']?.toString() ?? '',
+          );
+          final verifiedAt = DateTime.tryParse(
+            data['verifiedAt']?.toString() ?? '',
+          );
+          if (verifiedToken.isEmpty ||
+              sessionExpiresAt == null ||
+              verifiedAt == null) {
+            showResultDialog(
+              title: 'Verification failed ❌'.tr,
+              content: 'Check server connection and retry.'.tr,
+              isSuccess: false,
+            );
+            return;
+          }
+
+          await LocalStorage.updateSession(
+            token: verifiedToken,
+            sessionExpiresAt: sessionExpiresAt,
+          );
+          await LocalStorage.setFaceVerified(true, verifiedAt: verifiedAt);
           Get.offAllNamed(AppRoutes.home);
           CustomSnackBar.success(
             'success_title'.tr,
@@ -89,6 +117,11 @@ class FaceVerificationController extends GetxController {
           );
         }
       } else {
+        if (response.statusCode == 401) {
+          sessionExpired = true;
+          await AuthService.logout();
+          return;
+        }
         statusRequest = StatusRequest.serverfailure;
         final errorData = jsonDecode(response.body);
         final String errorMessage = errorData['message'] ?? 'Could not process order'.tr;
@@ -108,7 +141,7 @@ class FaceVerificationController extends GetxController {
       );
     } finally {
       statusRequest = StatusRequest.none;
-      update();
+      if (!sessionExpired) update();
     }
   }
 

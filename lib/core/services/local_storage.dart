@@ -15,8 +15,13 @@ class LocalStorage {
     required bool online,
     required String workingMode,
     required String vehicleType,
+    required DateTime sessionExpiresAt,
   }) async {
     await prefs.setString('token', token);
+    await prefs.setString(
+      'session_expires_at',
+      sessionExpiresAt.toUtc().toIso8601String(),
+    );
     await prefs.setString('email', email);
     await prefs.setString('name', name);
     await prefs.setString('workingMode', workingMode);
@@ -52,20 +57,63 @@ class LocalStorage {
   static bool? getOnline() => prefs.getBool('online');
   static Future<bool> setOnline(bool online) async => await prefs.setBool('online', online);
 
-  static Future<bool> setFaceVerified(bool verified) async {
-    return await prefs.setBool('face_verified', verified);
+  static DateTime? getSessionExpiresAt() {
+    final value = prefs.getString('session_expires_at');
+    return value == null ? null : DateTime.tryParse(value);
   }
 
-  static bool isFaceVerified() => prefs.getBool('face_verified') ?? false;
+  static Future<void> updateSession({
+    required String token,
+    required DateTime sessionExpiresAt,
+  }) async {
+    await prefs.setString('token', token);
+    await prefs.setString(
+      'session_expires_at',
+      sessionExpiresAt.toUtc().toIso8601String(),
+    );
+  }
 
-  static bool isLoggedIn() {
+  static Future<bool> setFaceVerified(
+    bool verified, {
+    DateTime? verifiedAt,
+  }) async {
+    final result = await prefs.setBool('face_verified', verified);
+    if (verified) {
+      await prefs.setString(
+        'face_verified_at',
+        (verifiedAt ?? DateTime.now()).toUtc().toIso8601String(),
+      );
+    } else {
+      await prefs.remove('face_verified_at');
+    }
+    return result;
+  }
+
+  static bool isFaceVerified() {
+    if (!(prefs.getBool('face_verified') ?? false)) return false;
+    final value = prefs.getString('face_verified_at');
+    final verifiedAt = value == null ? null : DateTime.tryParse(value);
+    if (verifiedAt == null) return false;
+
+    final verificationAge = DateTime.now().toUtc().difference(verifiedAt.toUtc());
+    return !verificationAge.isNegative &&
+        verificationAge < const Duration(hours: 24);
+  }
+
+  static bool hasValidSession() {
     final token = getToken();
     final userId = getUserId();
+    final expiresAt = getSessionExpiresAt();
     return token != null &&
         token.isNotEmpty &&
         userId != null &&
         userId > 0 &&
-        isFaceVerified();
+        expiresAt != null &&
+        expiresAt.isAfter(DateTime.now());
+  }
+
+  static bool isLoggedIn() {
+    return hasValidSession() && isFaceVerified();
   }
 
   static Future<bool> setNotifications(bool enabled) async {
@@ -94,6 +142,7 @@ class LocalStorage {
   /// such as app language, dark mode, and notifications.
   static Future<void> clearSession() async {
     await prefs.remove('token');
+    await prefs.remove('session_expires_at');
     await prefs.remove('email');
     await prefs.remove('name');
     await prefs.remove('workingMode');
@@ -103,6 +152,7 @@ class LocalStorage {
     await prefs.remove('points');
     await prefs.remove('orderCounter');
     await prefs.remove('face_verified');
+    await prefs.remove('face_verified_at');
   }
 
   /// Backward-compatible clear that invokes clearSession.

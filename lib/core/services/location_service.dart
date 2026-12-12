@@ -85,14 +85,18 @@ class LocationService extends GetxService {
     final token = LocalStorage.getToken();
     final userId = LocalStorage.getUserId();
     if (token == null || token.isEmpty || userId == null || userId <= 0) {
-      debugPrint("ℹ️ [LocationService] Driver not logged in yet. Tracking deferred.");
+      debugPrint(
+        "ℹ️ [LocationService] Driver not logged in yet. Tracking deferred.",
+      );
       return;
     }
 
     // 1. Check if location services are enabled on device
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      debugPrint("⚠️ [LocationService] Location service is disabled on device.");
+      debugPrint(
+        "⚠️ [LocationService] Location service is disabled on device.",
+      );
       return;
     }
 
@@ -105,7 +109,9 @@ class LocationService extends GetxService {
       if (showDisclosureIfNeeded) {
         bool accepted = await _showProminentDisclosure();
         if (!accepted) {
-          debugPrint("⚠️ [LocationService] User declined prominent disclosure.");
+          debugPrint(
+            "⚠️ [LocationService] User declined prominent disclosure.",
+          );
           return;
         }
       }
@@ -140,7 +146,9 @@ class LocationService extends GetxService {
     // 3. Immediately capture and send current position
     try {
       Position initialPos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
       _handlePositionUpdate(initialPos, forceSend: true);
     } catch (e) {
@@ -178,24 +186,24 @@ class LocationService extends GetxService {
     // Cancel existing stream if any
     await _positionStream?.cancel();
 
-    _positionStream = Geolocator.getPositionStream(
-      locationSettings: locationSettings,
-    ).listen(
-      (Position position) {
-        _handlePositionUpdate(position);
-      },
-      onError: (err) {
-        debugPrint("🔴 [LocationService Stream Error]: $err");
-      },
-      cancelOnError: false,
-    );
+    _positionStream =
+        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
+          (Position position) {
+            _handlePositionUpdate(position);
+          },
+          onError: (err) {
+            debugPrint("🔴 [LocationService Stream Error]: $err");
+          },
+          cancelOnError: false,
+        );
 
     // 5. Stationary heartbeat timer (ensures update even if driver is still)
     _heartbeatTimer?.cancel();
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (currentPosition != null && isTracking) {
         final now = DateTime.now();
-        if (_lastSentTime == null || now.difference(_lastSentTime!).inSeconds >= 25) {
+        if (_lastSentTime == null ||
+            now.difference(_lastSentTime!).inSeconds >= 25) {
           _sendLocationToBackend(currentPosition!);
         }
       }
@@ -219,7 +227,9 @@ class LocationService extends GetxService {
           position.latitude,
           position.longitude,
         );
-        int secondsSinceLast = DateTime.now().difference(_lastSentTime!).inSeconds;
+        int secondsSinceLast = DateTime.now()
+            .difference(_lastSentTime!)
+            .inSeconds;
 
         // Send if moved at least 10 meters OR at least 25 seconds elapsed
         if (distMoved >= 10 || secondsSinceLast >= 25) {
@@ -238,6 +248,11 @@ class LocationService extends GetxService {
 
   /// Sends location to backend API: PUT /delivery/:deliveryId/location
   Future<void> _sendLocationToBackend(Position position) async {
+    if (!LocalStorage.isLoggedIn()) {
+      stopTracking();
+      return;
+    }
+
     if (_isUpdatingBackend) return;
 
     int? driverId = LocalStorage.getUserId();
@@ -253,7 +268,9 @@ class LocationService extends GetxService {
         position.latitude,
         position.longitude,
       );
-      debugPrint("📍 [LocationService] Sent location to server: (${position.latitude}, ${position.longitude})");
+      debugPrint(
+        "📍 [LocationService] Sent location to server: (${position.latitude}, ${position.longitude})",
+      );
     } catch (e) {
       debugPrint("🔴 [LocationService] Failed to send location: $e");
     } finally {

@@ -66,6 +66,25 @@ class LoginController extends GetxController {
       }
 
       String pToken = response['token']?.toString() ?? '';
+      final sessionExpiresAt = DateTime.tryParse(
+        response['expiresAt']?.toString() ?? '',
+      );
+      final faceVerifiedAt = DateTime.tryParse(
+        response['faceVerifiedAt']?.toString() ?? '',
+      );
+      final faceVerified =
+          response['faceVerified'] == true && faceVerifiedAt != null;
+      if (pToken.isEmpty ||
+          sessionExpiresAt == null ||
+          !sessionExpiresAt.isAfter(DateTime.now())) {
+        statusRequest = StatusRequest.failure;
+        CustomSnackBar.error(
+          "Error".tr,
+          "Check server connection and retry.".tr,
+        );
+        update();
+        return;
+      }
       print("vehicleType: ${response['user']?['vehicleType']?.toString()}");
 
       // Save user session asynchronously
@@ -77,6 +96,11 @@ class LoginController extends GetxController {
         vehicleType: response['user']['vehicleType']?.toString() ?? '',
         userId: pUserId,
         online: pOnline,
+        sessionExpiresAt: sessionExpiresAt,
+      );
+      await LocalStorage.setFaceVerified(
+        faceVerified,
+        verifiedAt: faceVerifiedAt,
       );
 
       // Clean up any lingering controllers from a previous user
@@ -98,7 +122,7 @@ class LoginController extends GetxController {
 
       print("🔑 [LOCAL STORAGE] Token saved: ${LocalStorage.getToken()}");
 
-      Get.offNamed(AppRoutes.idscan);
+      Get.offNamed(faceVerified ? AppRoutes.home : AppRoutes.idscan);
     } else {
       Get.defaultDialog(
         title: "Login failed".tr,

@@ -6,13 +6,12 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
 class DeliveryWalletController extends GetxController {
-  double _receivedCustody = 0.0;
+  double? _serverAmountToHandOver;
   List<OrderWeeletModel> _ordersLog = [];
 
   bool _isLoading = false;
   String? _errorMessage;
 
-  double get receivedCustody => _receivedCustody;
   List<OrderWeeletModel> get ordersLog => _ordersLog;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -22,11 +21,11 @@ class DeliveryWalletController extends GetxController {
   double get totalPaidToRestaurants {
     return _ordersLog.fold(
       0.0,
-      (sum, order) => sum + order.totalPaidToRestaurant,
+      (sum, order) => sum + order.amountOwed,
     );
   }
 
-  double get amountToHandOver => _receivedCustody - totalPaidToRestaurants;
+  double get amountToHandOver => _serverAmountToHandOver ?? totalPaidToRestaurants;
 
   @override
   void onInit() {
@@ -60,16 +59,16 @@ class DeliveryWalletController extends GetxController {
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = json.decode(response.body);
 
-        if (data['receivedCustody'] != null) {
-          _receivedCustody = (data['receivedCustody'] as num).toDouble();
-        } else if (data['data'] != null && data['data']['receivedCustody'] != null) {
-          _receivedCustody = (data['data']['receivedCustody'] as num).toDouble();
-        } else if (data['total_amount'] != null) {
-          _receivedCustody = (data['total_amount'] as num).toDouble();
-        } else if (data['data'] != null && data['data']['total_amount'] != null) {
-          _receivedCustody = (data['data']['total_amount'] as num).toDouble();
+        if (data['amountToHandOver'] != null) {
+          _serverAmountToHandOver = (data['amountToHandOver'] as num).toDouble();
+        } else if (data['totalAmountOwed'] != null) {
+          _serverAmountToHandOver = (data['totalAmountOwed'] as num).toDouble();
+        } else if (data['data'] != null && data['data']['amountToHandOver'] != null) {
+          _serverAmountToHandOver = (data['data']['amountToHandOver'] as num).toDouble();
+        } else if (data['data'] != null && data['data']['totalAmountOwed'] != null) {
+          _serverAmountToHandOver = (data['data']['totalAmountOwed'] as num).toDouble();
         } else {
-          _receivedCustody = 0.0;
+          _serverAmountToHandOver = null;
         }
 
         List? rawOrders;

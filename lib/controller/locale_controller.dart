@@ -2,12 +2,12 @@ import '../../../routes.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:delivery/core/services/local_storage.dart';
 
 class LocaleController extends GetxController {
   Locale? initialLocale;
 
   static const String langKey = "lang";
-  static const String tokenKey = "token";
 
   @override
   void onInit() {
@@ -37,11 +37,14 @@ class LocaleController extends GetxController {
 
     Get.updateLocale(locale);
 
-    String? token = prefs.getString(tokenKey);
-
-    if (token != null && token.isNotEmpty) {
-      Get.offAllNamed(AppRoutes.home);
+    if (LocalStorage.hasValidSession()) {
+      Get.offAllNamed(
+        LocalStorage.isFaceVerified() ? AppRoutes.home : AppRoutes.idscan,
+      );
     } else {
+      if (LocalStorage.getToken()?.isNotEmpty ?? false) {
+        await LocalStorage.clearSession();
+      }
       Get.offAllNamed(AppRoutes.login);
     }
   }
@@ -50,21 +53,16 @@ class LocaleController extends GetxController {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     String? lang = prefs.getString(langKey);
-    String? token = prefs.getString(tokenKey);
-
     if (lang == null) {
       return AppRoutes.language;
     }
 
-    if (token != null && token.isNotEmpty) {
-      bool isFaceVerified = prefs.getBool('face_verified') ?? false;
-      if (isFaceVerified) {
-        return AppRoutes.home;
-      } else {
-        return AppRoutes.idscan;
-      }
-    } else {
-      return AppRoutes.login;
+    if (LocalStorage.hasValidSession()) {
+      return LocalStorage.isFaceVerified() ? AppRoutes.home : AppRoutes.idscan;
     }
+    if (LocalStorage.getToken()?.isNotEmpty ?? false) {
+      await LocalStorage.clearSession();
+    }
+    return AppRoutes.login;
   }
 }

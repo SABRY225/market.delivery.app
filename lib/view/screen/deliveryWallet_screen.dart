@@ -1,4 +1,5 @@
 import 'package:delivery/controller/delivery_wallet_controller.dart';
+import 'package:delivery/data/model/order_wellet_model.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -222,12 +223,31 @@ class DeliveryWalletScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderCard(dynamic order) {
+  Widget _buildOrderCard(OrderWeeletModel order) {
     final isDark = Get.isDarkMode;
     final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
     final shadowColor = isDark ? Colors.transparent : Colors.black.withOpacity(0.02);
     final borderColor = isDark ? Colors.white12 : Colors.grey.withOpacity(0.06);
     final textColor = isDark ? Colors.white : const Color(0xFF2D3142);
+
+    final bool isTrip = order.isTrip;
+    final bool isDeferred = order.isDeferred;
+    final Color accentColor = isTrip
+        ? Colors.indigo
+        : (isDeferred ? Colors.amber.shade800 : Colors.teal);
+    final IconData leadingIcon = isTrip
+        ? Icons.directions_car_rounded
+        : Icons.restaurant_rounded;
+
+    final String typeLabel = isTrip
+        ? 'smart_trip'.tr
+        : (isDeferred
+            ? 'deferred_restaurant'.tr
+            : 'non_deferred_restaurant'.tr);
+
+    final String breakdownText = isDeferred
+        ? "${'order_value'.tr}: ${order.orderValue.toStringAsFixed(2)} + ${'company_commission'.tr}: ${order.companyCommission.toStringAsFixed(2)}"
+        : "${'company_commission'.tr}: ${order.companyCommission.toStringAsFixed(2)} ${'currency'.tr}";
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -251,12 +271,14 @@ class DeliveryWalletScreen extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: isDark ? Colors.teal.withOpacity(0.1) : Colors.teal.shade50,
+              color: isDark
+                  ? accentColor.withOpacity(0.15)
+                  : accentColor.withOpacity(0.08),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
-              Icons.restaurant_rounded,
-              color: Colors.teal,
+              leadingIcon,
+              color: accentColor,
               size: 22,
             ),
           ),
@@ -275,35 +297,70 @@ class DeliveryWalletScreen extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accentColor.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    typeLabel,
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 6),
                 Row(
                   children: [
                     Text(
-                      "${'order'.tr} #${order.orderId}",
+                      order.orderId.startsWith('#') ||
+                              order.orderId.startsWith('TRIP-')
+                          ? order.orderId
+                          : "${'order'.tr} #${order.orderId}",
                       style: TextStyle(
                         color: Colors.grey.shade600,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      width: 4,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade400,
-                        shape: BoxShape.circle,
+                    if (order.time.isNotEmpty) ...[
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
+                        width: 4,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade400,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    Text(
-                      order.time,
-                      style: TextStyle(
-                        color: Colors.grey.shade500,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                      Text(
+                        order.time,
+                        style: TextStyle(
+                          color: Colors.grey.shade500,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  breakdownText,
+                  style: TextStyle(
+                    color: Colors.grey.shade500,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -313,7 +370,7 @@ class DeliveryWalletScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                'order_cost'.tr,
+                'amount_due'.tr,
                 style: TextStyle(
                   fontSize: 10,
                   color: Colors.grey.shade400,
@@ -322,7 +379,7 @@ class DeliveryWalletScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                "${order.totalPaidToRestaurant.toStringAsFixed(2)} ${'currency'.tr}",
+                "${order.amountOwed.toStringAsFixed(2)} ${'currency'.tr}",
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   color: Colors.redAccent,
